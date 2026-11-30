@@ -116,6 +116,7 @@ pub fn update_level_selection(
 #[derive(Resource, Default)]
 pub(crate) struct RestartWork {
     pub entity_visits: usize,
+    pub definition_map_entries: usize,
 }
 
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
@@ -178,9 +179,14 @@ pub fn restart_level(
         warn!("Restart requires exactly one authored Player spawn");
         return;
     };
-    let definitions =
-        bevy_ecs_ldtk::utils::create_entity_definition_map(&project.json_data().defs.entities);
-    let Some(definition) = definitions.get(&spawn.def_uid) else {
+    // LDtk's full map kept the last definition if a UID appeared twice.
+    let Some(definition) = project
+        .json_data()
+        .defs
+        .entities
+        .iter()
+        .rfind(|definition| definition.uid == spawn.def_uid)
+    else {
         return;
     };
     let definition_size = definition
@@ -206,6 +212,11 @@ pub fn restart_level(
     {
         warn!("Restart refused invalid Player spawn geometry");
         return;
+    }
+    let definitions = std::collections::HashMap::from([(definition.uid, definition)]);
+    #[cfg(test)]
+    if let Some(work) = work.as_mut() {
+        work.definition_map_entries += definitions.len();
     }
     let spawn_transform = bevy_ecs_ldtk::utils::calculate_transform_from_entity_instance(
         spawn,

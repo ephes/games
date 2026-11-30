@@ -1196,6 +1196,56 @@ fn restart_scans_authored_entities_once_and_stops_on_duplicate() {
 }
 
 #[test]
+fn restart_maps_only_the_player_definition() {
+    let mut json = synthetic_project();
+    let mut definition = json.defs.entities.pop().unwrap();
+    definition.tile_rect = Some(ldtk::TilesetRectangle {
+        w: 6,
+        h: 7,
+        ..default()
+    });
+    json.defs
+        .entities
+        .extend((2..=5000).map(|uid| EntityDefinition { uid, ..default() }));
+    json.defs.entities.push(definition);
+    json.levels[0].layer_instances.as_mut().unwrap()[0].entity_instances[0].pivot =
+        Vec2::new(0.25, 0.75);
+
+    let (mut app, project) = testing::project_data_app(json);
+    app.init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<LdtkSettings>()
+        .init_resource::<game_flow::RestartWork>()
+        .insert_resource(LevelSelection::Uid(2))
+        .add_systems(Update, game_flow::restart_level);
+    app.world_mut().spawn(LdtkProjectHandle::from(project));
+    let player = app
+        .world_mut()
+        .spawn((
+            Player,
+            Transform::from_xyz(-100., -100., 5.),
+            Velocity::zero(),
+            Climber::default(),
+            GroundDetection::default(),
+        ))
+        .id();
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::KeyR);
+    app.update();
+
+    let world = app.world();
+    let pose = world.get::<Transform>(player).unwrap();
+    assert_eq!(pose.translation, Vec3::new(27., 103., 5.));
+    assert_eq!(pose.scale, Vec3::new(2., 4., 1.));
+    assert_eq!(
+        world
+            .resource::<game_flow::RestartWork>()
+            .definition_map_entries,
+        1
+    );
+}
+
+#[test]
 fn restart_refuses_overflowing_unloaded_geometry_without_partial_reset() {
     for case in 0..6 {
         let mut json = synthetic_project();
