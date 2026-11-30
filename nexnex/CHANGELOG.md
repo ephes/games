@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Build the LDtk restart transform with only the authored Player's definition,
+  avoiding a map of unrelated entity definitions.
+
 - Refresh grounded state only when a foot sensor's contacts change after
   initialization, including when a supporting collider is removed.
 

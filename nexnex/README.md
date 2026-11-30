@@ -131,9 +131,11 @@ climbing system restores any gravity scale it still owns. Standing gravity and
 gravity already set by another feature are preserved. The spawn's level becomes
 selected, including when the player restarts from a neighboring level. LDtk's
 Worldly identity prevents a second player during level respawn. Restart scans
-authored entities in project order once and stops at the second Player. Missing
-project data or a missing or duplicate Player spawn leaves restart unavailable
-until valid data returns. Restart checks that level, entity and definition dimensions are positive,
+authored entities in project order once and stops at the second Player. It
+looks up the spawn's definition by UID and passes only that entry to LDtk's
+transform conversion. Missing project data, a missing or duplicate Player spawn,
+or a missing spawn definition leaves restart unavailable until valid data returns.
+Restart checks that level, entity and definition dimensions are positive,
 that signed 32-bit coordinate conversions fit and that the full spawn transform
 is finite, including scale and parent conversion. Invalid geometry
 emits one authoring warning per restart attempt and leaves the player's pose,
