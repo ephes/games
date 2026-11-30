@@ -98,6 +98,9 @@ enemy, boss and boss fireball sheets. Each sheet must cover a full horizontal
 row of its configured frames, including the last frame. Wider or taller sheets
 are accepted. An undersized sheet rejects the batch and retains the previous
 complete set.
+Standalone `loadSprite()` checks the same frame geometry before publishing a
+known sheet. An undersized replacement rejects and leaves the previous image in
+use. Custom sprite keys can still load images of any size.
 `loadAll()` resolves only after its own batch publishes. Cancellation or
 supersession before publication rejects with an `AbortError`, even if every
 image has finished loading. Game initialization then fails before creating a

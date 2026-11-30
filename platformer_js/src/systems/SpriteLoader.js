@@ -27,7 +27,7 @@ export class SpriteLoader {
    * @param {string} name - Sprite identifier
    * @param {string} path - Path to sprite image
    * @param {Object} [options] - Optional signal and timeoutMs (default 10000)
-   * @returns {Promise} Load promise
+   * @returns {Promise<Image>} Load promise. A known animation sheet is checked before publication.
    */
   async loadSprite(name, path, options = {}) {
     const { signal } = options;
@@ -42,6 +42,7 @@ export class SpriteLoader {
         throw spriteAbortError();
       }
       if (this.requests.get(name) === request) {
+        this.#validateSheet(name, img, this.getAnimationConfig());
         this.sprites.set(name, img);
       }
       return img;
@@ -49,6 +50,35 @@ export class SpriteLoader {
       if (this.requests.get(name) === request) {
         this.requests.delete(name);
       }
+    }
+  }
+
+  #validateSheet(name, img, animations) {
+    if (typeof name !== 'string') {
+      return;
+    }
+    const [kind, state, extra] = name.split('.');
+    let sheet;
+    if (name === 'boss.fireball') {
+      sheet = BOSS_FIREBALL_SHEET;
+    } else if (name === 'boss') {
+      sheet = animations.boss;
+    } else if ((kind === 'player' || kind === 'enemy') && extra === undefined) {
+      const config = animations[kind];
+      if (Object.hasOwn(config.animations, state)) {
+        sheet = config;
+      }
+    }
+    if (!sheet) {
+      return;
+    }
+    const frames = sheet.animations?.[state].frames ?? sheet.frames;
+    const width = sheet.frameWidth * frames;
+    const height = sheet.frameHeight;
+    if (!(img.naturalWidth >= width && img.naturalHeight >= height)) {
+      throw new Error(
+        `Sprite sheet too small: ${name} needs at least ${width}×${height}`
+      );
     }
   }
 
@@ -184,20 +214,7 @@ export class SpriteLoader {
       controller.signal.throwIfAborted();
       const animations = this.getAnimationConfig();
       for (const [name, img] of staged) {
-        const [kind, state] = name.split('.');
-        const sheet =
-          name === 'boss.fireball' ? BOSS_FIREBALL_SHEET : animations[kind];
-        if (!sheet) {
-          continue;
-        }
-        const frames = sheet.animations?.[state].frames ?? sheet.frames;
-        const width = sheet.frameWidth * frames;
-        const height = sheet.frameHeight;
-        if (!(img.naturalWidth >= width && img.naturalHeight >= height)) {
-          throw new Error(
-            `Sprite sheet too small: ${name} needs at least ${width}×${height}`
-          );
-        }
+        this.#validateSheet(name, img, animations);
       }
       for (const [name, img] of staged) {
         this.sprites.set(name, img);
