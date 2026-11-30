@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Renderer } from '../src/rendering/Renderer.js';
 import { SpriteLoader } from '../src/systems/SpriteLoader.js';
 
 const requestedSprites = [
@@ -68,6 +69,53 @@ describe('Real sprite loading', () => {
     expect(loader.getSprite('synthetic')).toBe(images[0]);
     expect(loader.loaded).toBe(false);
   });
+
+  it('keeps rendering the last frame from the valid sheet after an undersized standalone replacement', async () => {
+    const initial = loader.loadSprite('player.idle', requestedSprites[0][1]);
+    const original = images[0];
+    original.onload();
+    await expect(initial).resolves.toBe(original);
+
+    const replacement = loader.loadSprite('player.idle', 'short.png');
+    images[1].decodedWidth = 351;
+    images[1].decodedHeight = 32;
+    images[1].onload();
+    await expect(replacement).rejects.toThrow(
+      'Sprite sheet too small: player.idle needs at least 352×32'
+    );
+
+    const ctx = { save: vi.fn(), restore: vi.fn(), drawImage: vi.fn() };
+    const renderer = new Renderer({ getContext: () => ctx }, loader);
+    renderer.drawPlayer({
+      currentAnimation: 'idle',
+      animationFrame: 10,
+      x: 0,
+      y: 0,
+      width: 32,
+      height: 32,
+      direction: 1
+    });
+    expect(ctx.drawImage).toHaveBeenCalledWith(
+      original,
+      320,
+      0,
+      32,
+      32,
+      0,
+      0,
+      32,
+      32
+    );
+  });
+
+  it.each(['player.custom', 'player.run.alt', 'boss.custom', '__proto__'])(
+    'accepts a small standalone image under the custom key %s',
+    name => {
+      const loading = loader.loadSprite(name, 'custom.png');
+      images[0].onload();
+      return expect(loading).resolves.toBe(images[0]);
+    }
+  );
 
   it('waits for every image despite out-of-order completion', async () => {
     const loading = loader.loadAll();
@@ -216,7 +264,7 @@ describe('Real sprite loading', () => {
       const load = options =>
         method === 'loadAll'
           ? loader.loadAll(options)
-          : loader.loadSprite('player.idle', 'replacement.png', options);
+          : loader.loadSprite('player.idle', previous.src, options);
       const schedule = vi.spyOn(globalThis, 'setTimeout');
       const abort = () => load({ signal: controller.signal });
 
@@ -391,7 +439,7 @@ describe('Real sprite loading', () => {
 
   it('keeps a direct request authoritative over an overlapping batch', async () => {
     const batch = loader.loadAll().catch(error => error);
-    const direct = loader.loadSprite('player.idle', 'direct.png');
+    const direct = loader.loadSprite('player.idle', requestedSprites[0][1]);
     images.forEach(image => image.onload?.());
     await direct;
     expect(await batch).toMatchObject({
@@ -438,7 +486,7 @@ describe('Real sprite loading', () => {
 
   it('retires partially started batches after a synchronous setup error', async () => {
     vi.useFakeTimers();
-    const direct = loader.loadSprite('player.jump', 'direct.png');
+    const direct = loader.loadSprite('player.jump', requestedSprites[2][1]);
     const error = new Error('synthetic batch setup failure');
     const loadImage = loader.loadImage.bind(loader);
     const replacement = vi

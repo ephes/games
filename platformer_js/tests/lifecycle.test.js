@@ -248,6 +248,9 @@ describe('Owned game lifecycle and simulation clock', () => {
     vi.stubGlobal(
       'Image',
       class {
+        naturalWidth = 352;
+        naturalHeight = 32;
+
         constructor() {
           images.push(this);
         }
