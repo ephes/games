@@ -304,6 +304,10 @@ listeners receive a release only for a held key. After a focus reset, releasing
 a key still cancels native scrolling on the focused canvas. Standalone
 `new InputManager()` retains document delivery with the same editing filters;
 pass a focusable surface to scope it to a game.
+Action subscribers run in registration order from a snapshot for each key edge.
+Subscribers added during dispatch can receive later edges. Disabling or disposing
+the manager inside a subscriber stops the current edge, even if the manager is
+immediately re-enabled.
 
 Switching windows or hiding the tab clears held movement and shooting keys.
 Press again after returning. Successful level replacement, win, death and

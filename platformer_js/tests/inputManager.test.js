@@ -93,7 +93,11 @@ describe('Input Manager', () => {
 
   describe('Event listeners', () => {
     it('delivers a key edge to all subscribers when the first removes itself', () => {
-      const first = vi.fn(() => inputManager.off('shoot:down', first));
+      const added = vi.fn();
+      const first = vi.fn(() => {
+        inputManager.off('shoot:down', first);
+        inputManager.on('shoot:down', added);
+      });
       const second = vi.fn();
       inputManager.on('shoot:down', first);
       inputManager.on('shoot:down', second);
@@ -104,13 +108,54 @@ describe('Input Manager', () => {
       press();
       expect(first).toHaveBeenCalledTimes(1);
       expect(second).toHaveBeenCalledTimes(1);
+      expect(added).not.toHaveBeenCalled();
       press();
       expect(second).toHaveBeenCalledTimes(1);
       document.dispatchEvent(new KeyboardEvent('keyup', { key: ' ' }));
       press();
       expect(first).toHaveBeenCalledTimes(1);
       expect(second).toHaveBeenCalledTimes(2);
+      expect(added).toHaveBeenCalledTimes(1);
     });
+
+    it('stops an action when a subscriber disposes the manager', () => {
+      const retire = vi.fn(() => inputManager.dispose());
+      const remaining = vi.fn();
+      inputManager.on('shoot:down', retire);
+      inputManager.on('shoot:down', remaining);
+      const press = () =>
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+
+      press();
+      expect(retire).toHaveBeenCalledTimes(1);
+      expect(remaining).not.toHaveBeenCalled();
+
+      inputManager = new InputManager();
+      const replacement = vi.fn();
+      inputManager.on('shoot:down', replacement);
+      press();
+      expect(replacement).toHaveBeenCalledTimes(1);
+      expect(retire).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([false, true])(
+      'ends release dispatch on disable (immediate re-enable: %s)',
+      reenable => {
+        const remaining = vi.fn();
+        inputManager.on('jump:up', () => {
+          inputManager.disable();
+          if (reenable) {
+            inputManager.enable();
+          }
+        });
+        inputManager.on('jump:up', remaining);
+        document.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowUp' })
+        );
+        document.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowUp' }));
+        expect(remaining).not.toHaveBeenCalled();
+      }
+    );
 
     it('should register and trigger action listeners', () => {
       const callback = vi.fn();

@@ -8,6 +8,8 @@ import { reportDiagnostic } from '../utils/reportDiagnostic.js';
  * Manages keyboard input for the game
  */
 export class InputManager {
+  #dispatchGeneration = 0;
+
   constructor(surface = document) {
     this.surface = surface;
     this.keys = {};
@@ -200,9 +202,16 @@ export class InputManager {
    * @param {string} type - Event type (down/up)
    */
   triggerAction(action, type) {
-    const actionKey = `${action}:${type}`;
-    if (this.listeners.has(actionKey)) {
-      [...this.listeners.get(actionKey)].forEach(callback => callback());
+    const callbacks = this.listeners.get(`${action}:${type}`);
+    if (!this.enabled || !callbacks) {
+      return;
+    }
+    const generation = this.#dispatchGeneration;
+    for (const callback of [...callbacks]) {
+      if (!this.enabled || this.#dispatchGeneration !== generation) {
+        break;
+      }
+      callback();
     }
   }
 
@@ -276,6 +285,7 @@ export class InputManager {
    */
   disable() {
     this.enabled = false;
+    this.#dispatchGeneration++;
     this.keys = {};
   }
 
