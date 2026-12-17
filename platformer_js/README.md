@@ -629,7 +629,7 @@ The game will be available at: `https://[username].github.io/[repo-name]/`
 
 - **Game Documentation**: Available at `/docs/` when deployed
 - **API Documentation**: Generated with JSDoc at `/docs/api/`
-- **Development Guide**: See [CLAUDE.md](./CLAUDE.md)
+- **Development Guide**: See [AGENTS.md](./AGENTS.md)
 
 ## 🔧 Architecture
 
