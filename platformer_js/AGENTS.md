@@ -14,21 +14,24 @@ src/
 │   ├── Player.js          # Player logic and state
 │   ├── Enemy.js           # Base enemy class
 │   ├── Boss.js            # Boss enemy logic
+│   ├── BossProjectile.js  # Boss fireballs
 │   └── Projectile.js      # Projectile logic
 ├── systems/
 │   ├── InputManager.js    # Keyboard/input handling
 │   ├── CollisionSystem.js # Collision detection
 │   ├── Camera.js          # Camera/viewport management
+│   ├── LDtkLoader.js      # LDtk level import
 │   └── SpriteLoader.js    # Sprite loading and management
 ├── objects/
 │   ├── Platform.js        # Platform objects
 │   ├── Coin.js            # Collectible coins
 │   └── Portal.js          # Level exit portal
 ├── rendering/
-│   └── Renderer.js        # Centralized rendering with sprite support
+│   ├── Renderer.js        # Centralized rendering with sprite support
+│   └── staticWorld.js     # Static level bounds index
 └── utils/
     ├── constants.js       # Game constants and configuration
-    └── helpers.js         # Utility functions
+    └── reportDiagnostic.js # Runs a diagnostic sink, ignoring its failures
 ```
 
 ## Development Setup
@@ -213,7 +216,9 @@ allowed; failed import retains the old playable world. Replacement/append share
 a 20,000-platform
 world budget; append checks the complete retained table. Successful terminal
 reset/replacement restores initial lives and clears terminal flags only after
-construction succeeds, preserving score and shooting/cooldown state. Suspension gaps over 250 ms reset simulation
+construction succeeds. After a loss it preserves score and shooting/cooldown
+state; after a victory both start a new run at the first level and clear them
+(`tests/worldRecovery.test.js`). Suspension gaps over 250 ms reset simulation
 timing, with at most five catch-up steps otherwise. Player and boss shot cooldowns use `performance.now()` independently of wall-clock
 changes. Player cooldowns survive level reloads; the first shot is immediately
 available. Portal pulse phase advances at 3 radians per second in `Game.update`,
