@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Let the player jump from the ground again. Entities scaled by LDtk got a foot
+  sensor that was scaled twice and hung above their feet, so the shipped player
+  (scale 0.75) never counted as grounded and could only jump off ladders.
+
 - Build the LDtk restart transform with only the authored Player's definition,
   avoiding a map of unrelated entity definitions.
 

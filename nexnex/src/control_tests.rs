@@ -768,6 +768,75 @@ fn live_collider_replacement_refreshes_ground_contacts_and_jump_eligibility() {
     );
 }
 
+// LDtk scales an entity by authored size / tile size (0.75 for the shipped
+// Player), and Rapier then marks the body's collider changed.
+#[test]
+fn scaled_player_stands_on_real_ground_and_jumps() {
+    for scale in [0.5, 0.75, 1., 2.] {
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            TransformPlugin,
+            RapierPhysicsPlugin::<NoUserData>::pixels_per_meter(100.),
+            ground_detection::GroundDetectionPlugin,
+            player::PlayerPlugin,
+        ))
+        .init_resource::<ButtonInput<KeyCode>>()
+        .insert_resource(TimestepMode::Fixed {
+            dt: 1. / 60.,
+            substeps: 1,
+        });
+        app.world_mut().spawn((
+            RigidBody::Fixed,
+            Collider::cuboid(100., 8.),
+            Transform::from_xyz(0., -8., 0.),
+        ));
+        let player = app
+            .world_mut()
+            .spawn((
+                Player,
+                Climber::default(),
+                GroundDetection::default(),
+                Velocity::zero(),
+                RigidBody::Dynamic,
+                LockedAxes::ROTATION_LOCKED,
+                Collider::cuboid(6., 14.),
+                Transform::from_xyz(0., 14. * scale + 1., 0.).with_scale(Vec3::splat(scale)),
+            ))
+            .id();
+        for _ in 0..60 {
+            app.update();
+        }
+        assert!(
+            app.world()
+                .get::<GroundDetection>(player)
+                .unwrap()
+                .on_ground,
+            "scale {scale}: resting player is not grounded"
+        );
+        let sensor = assert_sensor(&mut app, player, Vec2::new(3., 2.) * scale, -14.);
+        // Reinserting the authored shape keeps the matching sensor.
+        app.world_mut()
+            .entity_mut(player)
+            .insert(Collider::cuboid(6., 14.));
+        for _ in 0..3 {
+            app.update();
+        }
+        assert_eq!(
+            assert_sensor(&mut app, player, Vec2::new(3., 2.) * scale, -14.),
+            sensor
+        );
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Space);
+        app.update();
+        assert!(
+            app.world().get::<Velocity>(player).unwrap().linvel.y > 400.,
+            "scale {scale}: grounded player did not jump"
+        );
+    }
+}
+
 fn assert_sensor(app: &mut App, player: Entity, half_extents: Vec2, y: f32) -> Entity {
     let (entity, sensor, collider, transform, parent) = app
         .world_mut()

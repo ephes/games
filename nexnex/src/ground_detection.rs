@@ -65,6 +65,15 @@ pub fn retire_ground_sensors(
     }
 }
 
+/// Half-extents before Rapier applies the entity's transform scale. The sensor
+/// is a child, so it inherits that scale from its own transform.
+fn unscaled_half_extents(collider: &Collider) -> Option<Vec2> {
+    match collider.as_unscaled_typed_shape() {
+        ColliderView::Cuboid(cuboid) => Some(cuboid.half_extents()),
+        _ => None,
+    }
+}
+
 #[allow(clippy::type_complexity)]
 pub fn spawn_ground_sensor(
     mut commands: Commands,
@@ -82,8 +91,7 @@ pub fn spawn_ground_sensor(
         by_owner.entry(sensor.1.owner()).or_default().push(sensor);
     }
     for (entity, shape, mut ground_detection) in &mut detect_ground_for {
-        let geometry = shape.as_cuboid().map(|cuboid| {
-            let half_extents = cuboid.half_extents();
+        let geometry = unscaled_half_extents(shape).map(|half_extents| {
             (
                 Vec2::new(half_extents.x / 2., 2.),
                 Vec3::new(0., -half_extents.y, 0.),
@@ -93,9 +101,7 @@ pub fn spawn_ground_sensor(
         if let Some((extents, translation)) = geometry {
             if owned.len() == 1 {
                 let (_, _, collider, transform) = owned[0];
-                if collider
-                    .and_then(Collider::as_cuboid)
-                    .is_some_and(|shape| shape.half_extents() == extents)
+                if collider.and_then(unscaled_half_extents) == Some(extents)
                     && transform.is_some_and(|transform| transform.translation == translation)
                 {
                     continue;

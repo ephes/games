@@ -171,7 +171,9 @@ support and actual ladder/foot-sensor overlap without synthetic collision messag
 The collider oracle pins exact extents. Replacing/resizing a live cuboid retires
 the old foot sensor and clears grounding before movement, then creates exactly
 one sensor with half-width equal to half the body's half-width, height 4 and
-offset at the body's bottom. Grounding resumes only from new collision messages;
+offset at the body's bottom. These sizes are measured before the entity's
+transform scale, which the child sensor inherits; LDtk scales an entity by its
+authored size over its tile size (0.75 for the shipped player). Grounding resumes only from new collision messages;
 unchanged geometry retains its sensor and contacts.
 A single owner-to-sensor inventory serves all changed detectors per update, so
 loading or resizing many bodies needs linear average ownership work rather than
