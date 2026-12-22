@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Refuse LDtk files with an unterminated string full of escaped quotes at once.
+  The JSON token pass rescanned the rest of the file from every quote and froze
+  the page: seconds for 200 KB, effectively forever near the 16 MiB limit.
+- Copy `assets/` into the production build. `npm run build` left the sprites out
+  of `dist/`, so `npm run preview` showed an empty page.
 - Stop delivering the current action when a subscriber disables or disposes input.
 - Reject undersized standalone animation sheets before replacing a cached sprite.
 - Stop scoring player-shot hits after confirmed entry into an open portal.

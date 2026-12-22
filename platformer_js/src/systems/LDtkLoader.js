@@ -35,8 +35,10 @@ function parseWorldJSON(text) {
     tokens = 0;
   // Quoted tokens consume escaped punctuation. Native JSON.parse below remains
   // responsible for syntax; this pass only bounds expansion, without a tree.
+  // The closing quote is optional so an unterminated string is one token;
+  // requiring it would rescan the rest of the file from every later quote.
   for (const [token] of text.matchAll(
-    /"(?:[^"\\]|\\.)*"|[{}[\]]|[^\s,:[\]{}"]+/g
+    /"(?:[^"\\]|\\[^])*"?|[{}[\]]|[^\s,:[\]{}"]+/g
   )) {
     if (token === '}' || token === ']') {
       depth--;

@@ -64,6 +64,9 @@ npm run build
 npm run preview
 ```
 
+The build copies `assets/` into `dist/`, because the game loads its sprites by
+URL at runtime. `dist/` can be served on its own.
+
 ## 🧪 Testing
 
 The project uses Vitest for unit testing covering game logic. Tests exercise

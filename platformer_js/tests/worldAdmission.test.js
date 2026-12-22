@@ -63,6 +63,24 @@ describe('World transfer admission', () => {
     expect(game.boss.x).toBe(0);
   });
 
+  it('refuses an unterminated string of escaped quotes in linear time', async () => {
+    // Rescanning from every quote froze the page for seconds on this 200 KB file.
+    const text = `{"levels":[],"note":"${'\\"'.repeat(100_000)}`;
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(response(stream(new TextEncoder().encode(text))))
+    );
+    const start = process.hrtime.bigint();
+    expect(await game.loadLDtkLevels('truncated')).toBe(false);
+    expect(Number(process.hrtime.bigint() - start) / 1e6).toBeLessThan(2000);
+    expect(console.error).toHaveBeenCalledWith(
+      'Failed to load LDtk levels:',
+      expect.any(SyntaxError)
+    );
+  }, 60_000);
+
   it.each([
     ['invalid continuation', () => new Uint8Array([0xc3, 0x28])],
     ['truncated sequence', () => new Uint8Array([0xe2, 0x82])],
