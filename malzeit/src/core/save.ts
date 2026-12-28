@@ -114,6 +114,21 @@ export class Store {
     const d = this.now.games[id];
     return check(isObject(d) ? d : {});
   }
+  /** Changes the progress of one game as it is stored now and returns it. */
+  update<T extends object>(
+    id: string,
+    check: (d: Record<string, unknown>) => T,
+    edit: (progress: T) => void
+  ): T {
+    let own!: T;
+    this.change(s => {
+      const d = s.games[id];
+      own = check(isObject(d) ? { ...d } : {});
+      edit(own);
+      s.games[id] = own;
+    });
+    return own;
+  }
 }
 
 /** The browser may refuse storage altogether, for example in private mode. */

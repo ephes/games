@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { type Facts, grade, Trainer } from '../src/core/tasks.ts';
-import { Climb, type Event, FLOOR, FLOORS } from '../src/games/popcorn/sim.ts';
-import { seeded } from './seeded.ts';
+import { type Facts, grade, Trainer } from '../../core/tasks.ts';
+import { Climb, type Event, FLOOR, FLOORS } from './sim.ts';
+import { seeded } from '../../../tests/seeded.ts';
 
 function start(seed: number, floor = 0): { climb: Climb; facts: Facts } {
   const facts: Facts = {};

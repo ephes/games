@@ -1,0 +1,53 @@
+.peas::before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 35% 30%,
+    #e6f7a8,
+    var(--erbse) 45%,
+    var(--dill)
+  );
+}
+.skins {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.skins .round {
+  background: #fbeed6;
+}
+.skinbox {
+  display: grid;
+  justify-items: center;
+  width: 230px;
+}
+.skin {
+  width: 150px;
+  height: 141px;
+}
+.skinbox strong {
+  font-size: 20px;
+}
+/* Phone held sideways: title in two columns. */
+@media (max-height: 560px) and (min-width: 620px) {
+  .titlepanel {
+    grid-template-columns: 1fr 1fr;
+  }
+  .titlepanel h1 {
+    font-size: 36px;
+  }
+  .titlepanel .skins {
+    grid-row: 2 / span 4;
+    grid-column: 1;
+  }
+  .titlepanel h1 {
+    grid-column: 1;
+  }
+  .titlepanel > :not(h1, .skins) {
+    grid-column: 2;
+  }
+}

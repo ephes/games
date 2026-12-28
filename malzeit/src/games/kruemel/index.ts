@@ -2,9 +2,10 @@ import type { App, Game } from '../../core/app.ts';
 import type { Song } from '../../core/audio.ts';
 import { missedList } from '../../core/parts.ts';
 import type { Trainer } from '../../core/tasks.ts';
-import { el, fit, loop } from '../../core/ui.ts';
+import { el, fit, loop, offer } from '../../core/ui.ts';
 import { LEVELS, NEST, Raid } from './sim.ts';
 import { View } from './view.ts';
+import './style.css';
 
 const SONG: Song = {
   bpm: 104,
@@ -249,14 +250,9 @@ function mount(root: HTMLElement, app: App): () => void {
   function end(): void {
     state = 'end';
     const stars = raid.stars;
-    store.change(s => {
-      const own = s.games.kruemel;
-      progress = readProgress(
-        typeof own === 'object' && own !== null ? { ...own } : {}
-      );
-      progress.stars[level] = Math.max(progress.stars[level]!, stars);
-      progress.colony += raid.ants;
-      s.games.kruemel = progress;
+    progress = store.update('kruemel', readProgress, p => {
+      p.stars[level] = Math.max(p.stars[level]!, stars);
+      p.colony += raid.ants;
     });
     hud.hidden = true;
     audio.fanfare();
@@ -321,7 +317,7 @@ function mount(root: HTMLElement, app: App): () => void {
         )
       )
     );
-    next.focus({ preventScroll: true });
+    offer(next);
   }
 
   let streak = 0;
@@ -480,8 +476,9 @@ function mount(root: HTMLElement, app: App): () => void {
   };
 }
 
-export const kruemel: Game = {
+const kruemel: Game = {
   id: 'kruemel',
+  order: 40,
   title: 'Krümelklau',
   about:
     'Ameisen plündern ein Picknick. Hol den richtigen Keks, bevor die Limo kommt.',
@@ -519,3 +516,4 @@ export const kruemel: Game = {
   },
   mount
 };
+export default kruemel;

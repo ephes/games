@@ -12,8 +12,12 @@ export interface App {
   exit(): void;
 }
 
+/** The default export of `src/games/<id>/index.ts`. */
 export interface Game {
+  /** Name of the folder; also the address (`#id`) and the key of the save. */
   id: string;
+  /** Place on the overview, smallest first. */
+  order: number;
   title: string;
   /** One sentence for the overview. */
   about: string;

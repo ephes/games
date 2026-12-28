@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import * as g from '../src/games/garten/garden.ts';
-import { seeded } from './seeded.ts';
+import * as g from './garden.ts';
+import { seeded } from '../../../tests/seeded.ts';
 
 const T = 1_800_000_000_000;
 const empty = (): g.Garden => g.readGarden({});

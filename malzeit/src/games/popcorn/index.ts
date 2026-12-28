@@ -2,9 +2,10 @@ import type { App, Game } from '../../core/app.ts';
 import type { Song } from '../../core/audio.ts';
 import { missedList } from '../../core/parts.ts';
 import type { Trainer } from '../../core/tasks.ts';
-import { el, fit, loop } from '../../core/ui.ts';
-import { Climb, FLOORS } from './sim.ts';
+import { el, fit, loop, offer } from '../../core/ui.ts';
+import { Climb, FLOORS, type Teacher } from './sim.ts';
 import { View, zoneOf } from './view.ts';
+import './style.css';
 
 const SONG: Song = {
   bpm: 118,
@@ -54,23 +55,23 @@ export const readProgress = (d: Record<string, unknown>): Progress => ({
   sweets: count(d.sweets)
 });
 
+/** Hops along behind the title; nothing it does counts. */
+const dreamer: Teacher = {
+  next: () => ({ a: 6, b: 7, result: 42, key: '6x7' }),
+  answer: () => true
+};
+
 function mount(root: HTMLElement, app: App): () => void {
   const { audio, store } = app;
   let progress = store.game('popcorn', readProgress);
   const save = (edit: (p: Progress) => void): void => {
-    store.change(s => {
-      const own = s.games.popcorn;
-      progress = readProgress(
-        typeof own === 'object' && own !== null ? { ...own } : {}
-      );
-      edit(progress);
-      s.games.popcorn = progress;
-    });
+    progress = store.update('popcorn', readProgress, edit);
   };
+
   const view = new View();
   view.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let trainer: Trainer = app.trainer();
-  let climb = new Climb(trainer, progress.floor);
+  let climb = new Climb(dreamer, progress.floor);
   let state: 'title' | 'play' | 'pause' | 'end' = 'title';
 
   const canvas = el('canvas', { 'aria-hidden': 'true' });
@@ -123,6 +124,8 @@ function mount(root: HTMLElement, app: App): () => void {
 
   function title(): void {
     state = 'title';
+    climb = new Climb(dreamer, progress.floor);
+    view.jumpTo(climb);
     hud.hidden = true;
     audio.play(SONG);
     audio.hush(false);
@@ -284,7 +287,7 @@ function mount(root: HTMLElement, app: App): () => void {
         )
       )
     );
-    again.focus({ preventScroll: true });
+    offer(again);
   }
 
   let streak = 0;
@@ -445,8 +448,9 @@ function mount(root: HTMLElement, app: App): () => void {
   };
 }
 
-export const popcorn: Game = {
+const popcorn: Game = {
   id: 'popcorn',
+  order: 30,
   title: 'Popcorn',
   about:
     'Hüpf aus dem Topf bis zum Mond. Der richtige Teller schießt dich nach oben.',
@@ -471,3 +475,4 @@ export const popcorn: Game = {
   },
   mount
 };
+export default popcorn;

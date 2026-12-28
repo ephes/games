@@ -1,0 +1,43 @@
+.loot::before {
+  content: '';
+  width: 19px;
+  height: 15px;
+  margin-right: 7px;
+  border: 3px solid #d9983f;
+  border-radius: 4px;
+  background: #f5c878;
+}
+.note.alarm {
+  background: #f8c93c;
+  color: var(--tinte);
+}
+.stars {
+  margin: 0;
+  color: #e39a12;
+  font-size: 44px;
+  line-height: 1;
+}
+.places {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.places .choice {
+  align-content: center;
+  padding: 8px 4px 10px;
+}
+.places .choice b {
+  font-size: 17px;
+}
+.places .choice:last-child {
+  grid-column: 1 / -1;
+}
+@media (max-height: 520px) {
+  .places {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .places .choice:last-child {
+    grid-column: auto;
+  }
+  .places .choice b {
+    font-size: 15px;
+  }
+}

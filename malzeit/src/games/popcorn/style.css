@@ -1,0 +1,8 @@
+.sweets::before {
+  content: '';
+  width: 18px;
+  height: 14px;
+  margin-right: 7px;
+  border-radius: 4px;
+  background: linear-gradient(#f7bd62 45%, #d9822b 45%);
+}

@@ -9,11 +9,10 @@ and HTML, without a game library. Start with `README.md`.
   answers and grades facts; `save.ts` stores everything under one key;
   `audio.ts` synthesises music and sounds; `ui.ts`, `paint.ts`, `face.ts`,
   `numpad.ts` and `parts.ts` are small helpers.
-- `src/games/<id>/`: one folder per game. The rules (`sim.ts`, `garden.ts`,
-  `quiz.ts`) know neither DOM nor canvas and take their random numbers from
-  outside; `view.ts` or `draw.ts` only draws; `index.ts` connects both with
-  input, sound and saving and exports a `Game` (see `core/app.ts`).
-- `src/overview.ts`: the start page. `src/main.ts` lists the games.
+- `src/games/<id>/`: one folder per game with its rules, drawing, styles, tests
+  and browser check. `src/main.ts` finds the folders by itself. How to add one:
+  [docs/NEW_GAME.md](docs/NEW_GAME.md).
+- `src/overview.ts`: the start page. `tests/`: tests of the shared part.
 
 ## Rules
 

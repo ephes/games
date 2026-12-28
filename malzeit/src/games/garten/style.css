@@ -1,0 +1,277 @@
+.coins::before {
+  content: '';
+  width: 17px;
+  height: 17px;
+  margin-right: 7px;
+  border: 3px solid #d99a1c;
+  border-radius: 50%;
+  background: var(--butter);
+}
+.gardenview {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: calc(12px + var(--oben)) calc(14px + var(--rechts))
+    calc(12px + var(--unten)) calc(14px + var(--links));
+}
+.gardenview h1 {
+  color: var(--tinte);
+  font-size: clamp(22px, 5.4vw, 34px);
+}
+.solid {
+  border-color: transparent;
+  background: var(--milch);
+}
+.orders {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+.order {
+  position: relative;
+  display: flex;
+  flex: 0 1 300px;
+  align-items: center;
+  gap: 8px;
+  min-width: 158px;
+  padding: 8px 10px;
+  border-radius: 16px;
+  background: var(--milch);
+  line-height: 1.2;
+}
+.order.ready {
+  background: var(--butter);
+}
+.order canvas {
+  flex: none;
+}
+.ordertext {
+  display: grid;
+  flex: 1;
+}
+.wants {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 19px;
+  font-weight: 700;
+}
+.ordertext small {
+  color: var(--leise);
+}
+.pay {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--dill);
+  color: #fff;
+  font-weight: 700;
+}
+.pay:disabled {
+  background: #e8dcc9;
+  color: var(--leise);
+  cursor: default;
+}
+.later {
+  align-self: start;
+  width: 44px;
+  height: 44px;
+  margin: -8px -10px -8px 0;
+  border: 0;
+  background: none;
+  color: var(--leise);
+  font-size: 24px;
+}
+.beds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 220px);
+  align-content: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+.bed {
+  position: relative;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.bed canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.bedlabel,
+.bedtask {
+  position: absolute;
+  padding: 2px 14px 4px;
+  border-radius: 16px;
+  background: var(--milch);
+  font-weight: 700;
+}
+.bedlabel {
+  bottom: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.bedtask {
+  top: -6px;
+  left: 10px;
+}
+.bed.ripe .bedlabel {
+  background: var(--tomate);
+  color: #fff;
+}
+.bed.empty .bedlabel {
+  bottom: 50%;
+  transform: translate(-50%, 50%);
+}
+.gardenfoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.stock {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 4px 12px;
+  border-radius: 20px;
+  background: var(--milch);
+}
+.have {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 700;
+}
+.go.small {
+  width: auto;
+  min-height: 50px;
+  padding: 0 24px 3px;
+  font-size: 21px;
+}
+.go.calls {
+  background: var(--butter);
+  box-shadow: inset 0 -5px 0 #d99a1c;
+  color: var(--tinte);
+}
+.garten .note {
+  position: absolute;
+  bottom: calc(78px + var(--unten));
+  left: 50%;
+  width: max-content;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.garten .panelwrap {
+  background: rgba(58, 31, 61, 0.4);
+}
+.garten .panelwrap:empty {
+  background: none;
+}
+.seeds .choice {
+  justify-items: center;
+}
+.wares {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+.ware {
+  display: grid;
+  grid-template-columns: 48px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  line-height: 1.2;
+}
+.ware canvas {
+  border-radius: 10px;
+}
+.ware b,
+.ware span {
+  display: block;
+}
+.ware span {
+  font-size: 15px;
+}
+.gather {
+  padding: 14px 16px;
+}
+.fieldside,
+.padside {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: 100%;
+}
+.field {
+  width: 100%;
+  height: min(34vh, 300px);
+}
+.fieldtext {
+  min-height: 1.5em;
+  font-size: 19px;
+  font-weight: 700;
+}
+@media (min-width: 760px) {
+  .beds[data-n='3'],
+  .beds[data-n='5'],
+  .beds[data-n='6'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 760px), (max-height: 560px) and (min-width: 620px) {
+  .gather {
+    grid-template-columns: 1.25fr 1fr;
+    align-items: center;
+    width: min(100%, 860px);
+  }
+  .gather .field {
+    height: min(62vh, 400px);
+  }
+}
+@media (max-width: 560px) {
+  .orders {
+    gap: 8px;
+  }
+  .order {
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: 6px;
+    text-align: center;
+  }
+  .ordertext b {
+    display: none;
+  }
+  .wants {
+    justify-content: center;
+    font-size: 21px;
+  }
+  .later {
+    position: absolute;
+    top: 0;
+    right: 0;
+    margin: 0;
+  }
+  .order .pay {
+    width: 100%;
+    padding: 0 4px;
+  }
+}
+@media (max-height: 560px) {
+  .order {
+    padding: 4px 10px;
+  }
+}

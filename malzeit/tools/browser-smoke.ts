@@ -1,5 +1,9 @@
+import { readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { type BrowserContextOptions, chromium, type Page } from 'playwright';
 import { createServer } from 'vite';
+import { fits } from './play.ts';
 
 /**
  * Opens every game in a real browser on a phone and on a computer, plays it
@@ -59,122 +63,49 @@ async function open(name: string, screen: string, id = ''): Promise<Page> {
   await page.locator('h1').first().waitFor();
   return page;
 }
-async function fits(page: Page, name: string): Promise<void> {
-  const wide = await page.evaluate(() =>
-    [...document.querySelectorAll('body, .panel, .panel *, .quizcard *')]
-      .filter(
-        e =>
-          e.getBoundingClientRect().right > innerWidth + 1 ||
-          e.scrollWidth > innerWidth + 1
-      )
-      .map(e => `${e.tagName}.${e.className}`)
-  );
-  if (wide.length) problems.push(`${name}: too wide: ${wide.join(', ')}`);
-}
-const saved = (page: Page, id: string): Promise<unknown> =>
-  page.evaluate(
-    id => JSON.parse(localStorage.getItem('malzeit') ?? '{}').games?.[id],
-    id
-  );
-
-/** What happens in each game after its first button. */
-const PLAY: Record<string, (p: Page) => Promise<string>> = {
-  async kloss(p) {
-    await p.evaluate(`pump(60 * 8)`);
-    const far = await p.evaluate<number>(`kloss.run().dist`);
-    return far > 20 ? '' : `only got ${far} m far`;
-  },
-  async garten(p) {
-    // Sow the first bed, let it ripen at once and gather it.
-    await p.keyboard.press('1');
-    await p.locator('.panelwrap .choice').first().click();
-    const n = await p.evaluate<number>(`(() => {
-      garten.change(g => void (g.beds[0].ripe = 1));
-      const { a, b } = garten.garden().beds[0];
-      return a * b;
-    })()`);
-    await p.keyboard.press('1');
-    await p.locator('.numpad').waitFor();
-    await fits(p, 'garten');
-    for (const k of String(n)) await p.keyboard.press(k);
-    await p.locator('.numpad').waitFor({ state: 'detached', timeout: 15000 });
-    const s = (await saved(p, 'garten')) as { harvests?: number } | undefined;
-    return s?.harvests === 1 ? '' : 'the harvest was not saved';
-  },
-  async popcorn(p) {
-    await p.evaluate(`(() => {
-      for (let n = 0; n < 60 * 600 && !document.querySelector('.panel'); n++) {
-        const c = popcorn.climb();
-        const plate = c.settled && c.pads.find(p => !p.broken && p.answer === c.task.result);
-        if (plate) {
-          c.aim = plate.x;
-          if (Math.abs(c.x - plate.x) < 1) c.jump();
-        } else {
-          const reach = c.y + Math.max(0, c.vy) ** 2 / 50 - 0.15;
-          const step = c.pads
-            .filter(p => !p.broken && p.answer === undefined && p.y < reach && p.y > c.y - 6)
-            .sort((a, b) => b.y - a.y)[0];
-          if (step) c.aim = step.kind === 'ground' ? c.x : c.at(step);
-        }
-        pump(1);
-      }
-    })()`);
-    const s = (await saved(p, 'popcorn')) as { moons?: number } | undefined;
-    return s?.moons === 1 ? '' : 'did not reach the moon';
-  },
-  async kruemel(p) {
-    await p.evaluate(`(() => {
-      for (let n = 0; n < 40 && !document.querySelector('.panel'); n++) {
-        const r = kruemel.raid();
-        const to = r.carrying ? { x: 10, y: 23.8 } : r.biscuits.find(b => b.value === r.task.result);
-        r.x = to.x;
-        r.y = to.y;
-        pump(3);
-      }
-    })()`);
-    const s = (await saved(p, 'kruemel')) as { stars?: number[] } | undefined;
-    return s?.stars?.[0] === 3 ? '' : 'the blanket was not finished';
-  },
-  async eieruhr(p) {
-    // Three seconds of getting ready first.
-    await p.evaluate(`pump(60 * 4)`);
-    for (let i = 0; i < 5; i++) {
-      const n = await p.evaluate<number>(`eieruhr.quiz().task.result`);
-      for (const k of String(n)) await p.keyboard.press(k);
-      await p.evaluate(`pump(30)`);
-    }
-    await fits(p, 'eieruhr');
-    await p.evaluate(`pump(60 * 101)`);
-    const s = (await saved(p, 'eieruhr')) as { best?: number } | undefined;
-    return s?.best === 5 ? '' : `counted ${s?.best} instead of 5`;
-  }
-};
+type Play = (page: Page) => Promise<string>;
 
 try {
-  const first = await open('overview', 'phone');
-  const ids = await first.evaluate(() =>
-    [...document.querySelectorAll<HTMLAnchorElement>('.card')].map(a =>
-      a.hash.slice(1)
-    )
+  const only = process.argv.slice(2);
+  const ids = readdirSync('src/games').filter(
+    id => !id.startsWith('.') && (!only.length || only.includes(id))
   );
-  await fits(first, 'overview');
-  if (ids.join() !== Object.keys(PLAY).join())
-    problems.push(`games without a check: ${ids.join()}`);
-
-  await Promise.all(
-    ids.map(async id => {
-      for (const screen of Object.keys(SCREENS)) {
-        const page = await open(id, screen, id);
+  const checks = ids.map(async id => {
+    const { play } = (await import(
+      pathToFileURL(resolve('src/games', id, 'browser.ts')).href
+    )) as { play: Play };
+    for (const screen of Object.keys(SCREENS)) {
+      const page = await open(id, screen, id);
+      try {
         await page.evaluate(`pump(30)`);
-        await fits(page, `${id} (${screen})`);
-        if (id !== 'garten') await page.locator('.go').first().click();
-        const trouble = await PLAY[id]!(page);
-        if (trouble) problems.push(`${id} (${screen}): ${trouble}`);
-        await fits(page, `${id} (${screen})`);
-        await page.context().close();
+        await fits(page);
+        const trouble = await play(page);
+        if (trouble) throw new Error(trouble);
+        await fits(page);
+      } catch (e) {
+        problems.push(`${id} (${screen}): ${(e as Error).message}`);
       }
-    })
-  );
+      await page.context().close();
+    }
+  });
+
+  // Goes from game to game without a reload: none may leave anything behind.
+  const tour = async (): Promise<void> => {
+    const page = await open('tour', 'computer');
+    try {
+      await fits(page);
+      for (const id of [...ids, ...ids]) {
+        await page.locator(`.card[href="#${id}"]`).click();
+        await page.locator(`#app.${id}`).waitFor();
+        await page.evaluate(`pump(20)`);
+        await page.evaluate(`location.hash = ''`);
+        await page.locator('#app.overview').waitFor();
+      }
+    } catch (e) {
+      problems.push(`tour: ${(e as Error).message}`);
+    }
+  };
+  await Promise.all([...checks, tour()]);
 } finally {
   await browser.close();
   await server.close();

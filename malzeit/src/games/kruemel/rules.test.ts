@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Facts, grade, Trainer } from '../src/core/tasks.ts';
+import { type Facts, grade, Trainer } from '../../core/tasks.ts';
 import {
   type Event,
   FLOOD,
@@ -11,8 +11,8 @@ import {
   Raid,
   type Spot,
   W
-} from '../src/games/kruemel/sim.ts';
-import { seeded } from './seeded.ts';
+} from './sim.ts';
+import { seeded } from '../../../tests/seeded.ts';
 
 function start(level: number, seed: number): { raid: Raid; facts: Facts } {
   const facts: Facts = {};

@@ -5,6 +5,7 @@ import { choices, type Task } from '../../core/tasks.ts';
 import { el, fit } from '../../core/ui.ts';
 import * as draw from './draw.ts';
 import * as g from './garden.ts';
+import './style.css';
 
 const SONG: Song = {
   bpm: 96,
@@ -56,20 +57,17 @@ const fruitIcon = (id: string, size: number): HTMLCanvasElement =>
 function mount(root: HTMLElement, app: App): () => void {
   const { audio, store } = app;
   const trainer = app.trainer();
-  let garden = store.game('garten', g.readGarden);
-  g.fillOrders(garden, Math.random);
+  // Saved at once, so that the orders stay the ones that were shown first.
+  let garden = store.update('garten', g.readGarden, x =>
+    g.fillOrders(x, Math.random)
+  );
 
   /** Changes the garden as it is stored now, also by another tab. */
   function change<T>(edit: (x: g.Garden) => T): T {
     let out!: T;
-    store.change(s => {
-      const raw = s.games.garten;
-      garden = g.readGarden(
-        typeof raw === 'object' && raw !== null ? { ...raw } : {}
-      );
-      g.fillOrders(garden, Math.random);
-      out = edit(garden);
-      s.games.garten = garden;
+    garden = store.update('garten', g.readGarden, x => {
+      g.fillOrders(x, Math.random);
+      out = edit(x);
     });
     render();
     return out;
@@ -277,9 +275,18 @@ function mount(root: HTMLElement, app: App): () => void {
   let closing: (() => void) | null = null;
   let lastFocus = -1;
 
+  /** Keys must not press what lies behind an open panel. */
+  function reachable(yes: boolean): void {
+    for (const e of root.children)
+      if (e !== panel) (e as HTMLElement).inert = !yes;
+  }
   function open(...children: (Node | null)[]): HTMLElement {
+    closing?.();
+    closing = null;
+    onKey = null;
     const box = el('section', { class: 'panel', role: 'dialog' }, ...children);
     panel.replaceChildren(box);
+    reachable(false);
     return box;
   }
   function close(): void {
@@ -287,6 +294,7 @@ function mount(root: HTMLElement, app: App): () => void {
     closing = null;
     onKey = null;
     panel.replaceChildren();
+    reachable(true);
     if (lastFocus >= 0)
       (beds.children[lastFocus] as HTMLElement | undefined)?.focus({
         preventScroll: true
@@ -330,9 +338,14 @@ function mount(root: HTMLElement, app: App): () => void {
     list[0]!.focus({ preventScroll: true });
   }
 
+  let thirsty: Task | null = null;
+  /** Beds whose count was wrong and that are not gathered yet. */
+  const snails = new Set<string>();
+
   function watering(i: number, b: g.Bed): void {
     lastFocus = i;
-    const t = trainer.next();
+    // Closed without an answer, the same task waits here.
+    const t = (thirsty ??= trainer.next());
     const since = performance.now();
     const text = el('div', { class: 'ask' }, `${t.a} · ${t.b}`);
     const info = el(
@@ -347,6 +360,7 @@ function mount(root: HTMLElement, app: App): () => void {
           type: 'button',
           class: 'answer',
           onclick: (e: Event) => {
+            thirsty = null;
             const ok = trainer.answer(t, v, { ms: performance.now() - since });
             for (const o of options) {
               o.disabled = true;
@@ -374,7 +388,6 @@ function mount(root: HTMLElement, app: App): () => void {
       )
     );
     let timer = 0;
-    closing = () => clearTimeout(timer);
     const next = closeButton();
     open(
       el('h2', {}, 'Gießen'),
@@ -383,6 +396,7 @@ function mount(root: HTMLElement, app: App): () => void {
       info,
       next
     );
+    closing = () => clearTimeout(timer);
     onKey = e => {
       const n = '123'.indexOf(e.key);
       if (n < 0 || !e.key) return false;
@@ -402,13 +416,16 @@ function mount(root: HTMLElement, app: App): () => void {
       key: `${Math.min(b.a, b.b)}x${Math.max(b.a, b.b)}`
     };
     const since = performance.now();
-    let missed = false;
-    let counted: number | undefined;
+    const bed = `${i} ${b.planted}`;
+    let missed = snails.has(bed);
+    let counted: number | undefined = missed ? b.a : undefined;
     const field = el('canvas', { class: 'field', 'aria-hidden': 'true' });
     const info = el(
       'p',
       { class: 'fieldtext', role: 'status' },
-      `${b.a} ${b.a === 1 ? 'Reihe' : 'Reihen'} mit je ${b.b} ${crop.name}`
+      missed
+        ? `Zusammen ${task.result}. Tippe es ein!`
+        : `${b.a} ${b.a === 1 ? 'Reihe' : 'Reihen'} mit je ${b.b} ${crop.name}`
     );
     const pad = numpad(
       () => task.result,
@@ -430,6 +447,7 @@ function mount(root: HTMLElement, app: App): () => void {
         if (ok) finish(true);
         else {
           missed = true;
+          snails.add(bed);
           audio.wrong();
           explain();
         }
@@ -658,8 +676,9 @@ function mount(root: HTMLElement, app: App): () => void {
   };
 }
 
-export const garten: Game = {
+const garten: Game = {
   id: 'garten',
+  order: 20,
   title: 'Naschgarten',
   about:
     'Säe Beete, gieße sie und ernte. Wie viele es sind, sagt dir das Einmaleins.',
@@ -684,3 +703,4 @@ export const garten: Game = {
   },
   mount
 };
+export default garten;

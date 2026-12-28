@@ -18,6 +18,16 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return e;
 }
 
+/**
+ * Selects the main button of a result page, but only after a moment: keys still
+ * being pressed from the game must not skip the result.
+ */
+export function offer(button: HTMLElement): void {
+  setTimeout(() => {
+    if (button.isConnected) button.focus({ preventScroll: true });
+  }, 900);
+}
+
 /** A canvas that fills its parent and stays sharp. Returns a stop function. */
 export function fit(
   canvas: HTMLCanvasElement,
@@ -74,45 +84,65 @@ export const moveOf = (e: KeyboardEvent): Move | undefined => KEYS[e.code];
 
 /**
  * Swipes and taps. A swipe counts as soon as it is long enough, not only when
- * the finger is lifted, and one touch can hold several swipes.
+ * the finger is lifted, and one touch can hold several swipes. Returns a stop
+ * function; `area` may outlive the game.
  */
 export function swipes(
   area: HTMLElement,
   move: (m: Move) => void,
   tap: (x: number, y: number) => void
-): void {
+): () => void {
+  const off = new AbortController();
+  const { signal } = off;
   let id = -1;
   let x = 0;
   let y = 0;
   let swiped = false;
-  area.addEventListener('pointerdown', e => {
-    if (id >= 0 || (e.target as Element).closest('button')) return;
-    id = e.pointerId;
-    area.setPointerCapture(id);
-    x = e.clientX;
-    y = e.clientY;
-    swiped = false;
-  });
-  area.addEventListener('pointermove', e => {
-    if (e.pointerId !== id) return;
-    const dx = e.clientX - x;
-    const dy = e.clientY - y;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 28) return;
-    if (Math.abs(dx) > Math.abs(dy)) move(dx > 0 ? 'right' : 'left');
-    else move(dy > 0 ? 'down' : 'up');
-    x = e.clientX;
-    y = e.clientY;
-    swiped = true;
-  });
-  area.addEventListener('pointerup', e => {
-    if (e.pointerId !== id) return;
-    id = -1;
-    if (!swiped) {
-      const box = area.getBoundingClientRect();
-      tap((x - box.left) / box.width, (y - box.top) / box.height);
-    }
-  });
-  area.addEventListener('pointercancel', e => {
-    if (e.pointerId === id) id = -1;
-  });
+  area.addEventListener(
+    'pointerdown',
+    e => {
+      if (id >= 0 || (e.target as Element).closest('button')) return;
+      id = e.pointerId;
+      area.setPointerCapture(id);
+      x = e.clientX;
+      y = e.clientY;
+      swiped = false;
+    },
+    { signal }
+  );
+  area.addEventListener(
+    'pointermove',
+    e => {
+      if (e.pointerId !== id) return;
+      const dx = e.clientX - x;
+      const dy = e.clientY - y;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 28) return;
+      if (Math.abs(dx) > Math.abs(dy)) move(dx > 0 ? 'right' : 'left');
+      else move(dy > 0 ? 'down' : 'up');
+      x = e.clientX;
+      y = e.clientY;
+      swiped = true;
+    },
+    { signal }
+  );
+  area.addEventListener(
+    'pointerup',
+    e => {
+      if (e.pointerId !== id) return;
+      id = -1;
+      if (!swiped) {
+        const box = area.getBoundingClientRect();
+        tap((x - box.left) / box.width, (y - box.top) / box.height);
+      }
+    },
+    { signal }
+  );
+  area.addEventListener(
+    'pointercancel',
+    e => {
+      if (e.pointerId === id) id = -1;
+    },
+    { signal }
+  );
+  return () => off.abort();
 }

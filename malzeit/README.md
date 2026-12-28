@@ -36,7 +36,8 @@ clearing the site data starts again from nothing.
 ## Development
 
 TypeScript, Vite and Vitest, as in `../platformer_js`. The structure and the
-rules are in [AGENTS.md](AGENTS.md), changes in [CHANGELOG.md](CHANGELOG.md),
+rules are in [AGENTS.md](AGENTS.md), how to add a game in
+[docs/NEW_GAME.md](docs/NEW_GAME.md), changes in [CHANGELOG.md](CHANGELOG.md),
 the origin of the font in [CREDITS.md](CREDITS.md).
 
 ```bash
@@ -46,4 +47,4 @@ npm run test:browser  # plays every game in Chromium
 npm run build         # into dist/
 ```
 
-The browser check needs `npx playwright install chromium` once.
+`npm run test:browser -- popcorn` checks a single game. The browser check needs `npx playwright install chromium` once.

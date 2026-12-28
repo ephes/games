@@ -3,9 +3,10 @@ import type { Song } from '../../core/audio.ts';
 import { numpad } from '../../core/numpad.ts';
 import { missedList } from '../../core/parts.ts';
 import type { Trainer } from '../../core/tasks.ts';
-import { el, fit, loop } from '../../core/ui.ts';
+import { el, fit, loop, offer } from '../../core/ui.ts';
 import { Exam, SECONDS, Sprint } from './quiz.ts';
 import { type Look, seal, View } from './view.ts';
+import './style.css';
 
 const SONG: Song = {
   bpm: 126,
@@ -70,15 +71,10 @@ function badge(rank: number, text: string, size: number): HTMLCanvasElement {
 function mount(root: HTMLElement, app: App): () => void {
   const { audio, store } = app;
   let progress = store.game('eieruhr', readProgress);
-  const save = (edit: (p: Progress) => void): void =>
-    store.change(s => {
-      const own = s.games.eieruhr;
-      progress = readProgress(
-        typeof own === 'object' && own !== null ? { ...own } : {}
-      );
-      edit(progress);
-      s.games.eieruhr = progress;
-    });
+  const save = (edit: (p: Progress) => void): void => {
+    progress = store.update('eieruhr', readProgress, edit);
+  };
+
   const view = new View();
   let trainer: Trainer = app.trainer();
   let quiz: Sprint | Exam | null = null;
@@ -370,8 +366,7 @@ function mount(root: HTMLElement, app: App): () => void {
         other
       )
     );
-    // Digits typed on after the bell must not start anything.
-    other.focus({ preventScroll: true });
+    offer(again);
   }
 
   const keydown = (e: KeyboardEvent): void => {
@@ -460,8 +455,9 @@ function mount(root: HTMLElement, app: App): () => void {
   };
 }
 
-export const eieruhr: Game = {
+const eieruhr: Game = {
   id: 'eieruhr',
+  order: 50,
   title: 'Eieruhr',
   about:
     'Tippe in 100 Sekunden so viele Ergebnisse, wie du schaffst, oder hol dir Siegel für ganze Reihen.',
@@ -476,3 +472,4 @@ export const eieruhr: Game = {
   },
   mount
 };
+export default eieruhr;

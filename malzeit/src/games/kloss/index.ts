@@ -1,12 +1,13 @@
 import type { App, Game } from '../../core/app.ts';
 import { missedList } from '../../core/parts.ts';
 import type { Trainer } from '../../core/tasks.ts';
-import { el, fit, loop, moveOf, swipes } from '../../core/ui.ts';
+import { el, fit, loop, offer, moveOf, swipes } from '../../core/ui.ts';
 import type { Song } from '../../core/audio.ts';
 import { type Mode, Run, type Teacher } from './sim.ts';
 import { SKINS, skinOf } from './skins.ts';
 import { dumpling } from './things.ts';
 import { THEMES, View } from './view.ts';
+import './style.css';
 
 const SONG: Song = {
   bpm: 132,
@@ -131,14 +132,7 @@ function mount(root: HTMLElement, app: App): () => void {
   const { audio, store } = app;
   let progress = store.game('kloss', readProgress);
   const save = (edit: (p: Progress) => void): void => {
-    store.change(s => {
-      const own = s.games.kloss;
-      progress = readProgress(
-        typeof own === 'object' && own !== null ? { ...own } : {}
-      );
-      edit(progress);
-      s.games.kloss = progress;
-    });
+    progress = store.update('kloss', readProgress, edit);
   };
 
   const view = new View(skinOf(progress.skin));
@@ -147,6 +141,9 @@ function mount(root: HTMLElement, app: App): () => void {
   let trainer: Trainer = app.trainer();
   let state: 'title' | 'play' | 'pause' | 'end' = 'title';
   let leaving = 0;
+  /** Peas of this run that are in the purse already. */
+  let banked = 0;
+  let bestBefore = 0;
   let answers: number[] = [];
 
   const canvas = el('canvas', { 'aria-hidden': 'true' });
@@ -223,6 +220,7 @@ function mount(root: HTMLElement, app: App): () => void {
     state = 'title';
     run = dream();
     audio.play(SONG);
+    audio.hush(false);
     hud.hidden = true;
     ask('');
     root.classList.add('titled');
@@ -369,6 +367,8 @@ function mount(root: HTMLElement, app: App): () => void {
     audio.hush(false);
     trainer = app.trainer();
     run = new Run(progress.mode, trainer);
+    banked = 0;
+    bestBefore = progress.best[progress.mode];
     state = 'play';
     leaving = 0;
     shown = '';
@@ -418,26 +418,25 @@ function mount(root: HTMLElement, app: App): () => void {
     panel.replaceChildren();
   }
 
-  /** Puts what was collected into the purse. Returns whether it is a record. */
-  function bank(): boolean {
+  /** Puts what was collected since the last time into the purse. */
+  function bank(): void {
     const m = Math.floor(run.dist);
     const mode = progress.mode;
-    const record = m > progress.best[mode];
-    const got = run.peas;
-    run.peas = 0;
+    const got = run.peas - banked;
+    banked = run.peas;
     save(p => {
       p.peas += got;
       p.best[mode] = Math.max(p.best[mode], m);
     });
-    return record;
   }
 
   function end(): void {
     state = 'end';
     const got = run.peas;
     const metres = Math.floor(run.dist);
-    const first = progress.best[progress.mode] === 0;
-    const record = bank();
+    const first = bestBefore === 0;
+    const record = metres > bestBefore;
+    bank();
     if (record && !first) audio.fanfare();
     ask('');
     const next = SKINS.find(s => !progress.owned.includes(s.id));
@@ -481,7 +480,7 @@ function mount(root: HTMLElement, app: App): () => void {
         )
       )
     );
-    again.focus({ preventScroll: true });
+    offer(again);
   }
 
   // --- Playing -----------------------------------------------------------------
@@ -599,11 +598,16 @@ function mount(root: HTMLElement, app: App): () => void {
     if (!e.repeat) move(m);
   };
   const hidden = (): void => {
-    if (document.hidden) pause();
+    if (!document.hidden) return;
+    pause();
+    // The system may close the page in the background without a word.
+    if (state === 'play' || state === 'pause') bank();
   };
   document.addEventListener('keydown', keys);
   document.addEventListener('visibilitychange', hidden);
-  swipes(root, move, x => move(x < 0.36 ? 'left' : x > 0.64 ? 'right' : 'up'));
+  const unswipe = swipes(root, move, x =>
+    move(x < 0.36 ? 'left' : x > 0.64 ? 'right' : 'up')
+  );
 
   let dpr = 1;
   const unfit = fit(canvas, (w, h, d) => {
@@ -636,6 +640,7 @@ function mount(root: HTMLElement, app: App): () => void {
     if (state === 'play' || state === 'pause') bank();
     stop();
     unfit();
+    unswipe();
     clearTimeout(noteTimer);
     audio.play(null);
     document.removeEventListener('keydown', keys);
@@ -643,8 +648,9 @@ function mount(root: HTMLElement, app: App): () => void {
   };
 }
 
-export const kloss: Game = {
+const kloss: Game = {
   id: 'kloss',
+  order: 10,
   title: 'Rolle, Kloß!',
   about:
     'Ein Knödel rollt über den gedeckten Tisch. Nimm den Teller mit dem richtigen Ergebnis.',
@@ -666,3 +672,4 @@ export const kloss: Game = {
   },
   mount
 };
+export default kloss;

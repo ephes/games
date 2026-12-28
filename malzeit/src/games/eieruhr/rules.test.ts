@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { type Facts, grade, Trainer } from '../src/core/tasks.ts';
-import { Exam, LOOK, SECONDS, Sprint } from '../src/games/eieruhr/quiz.ts';
-import { seeded } from './seeded.ts';
+import { type Facts, grade, Trainer } from '../../core/tasks.ts';
+import { Exam, LOOK, SECONDS, Sprint } from './quiz.ts';
+import { seeded } from '../../../tests/seeded.ts';
 
 function trainer(facts: Facts = {}): Trainer {
   return new Trainer(

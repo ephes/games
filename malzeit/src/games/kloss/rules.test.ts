@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { type Facts, grade, Trainer } from '../src/core/tasks.ts';
-import {
-  type Event,
-  type Item,
-  type Lane,
-  type Mode,
-  Run
-} from '../src/games/kloss/sim.ts';
-import { seeded } from './seeded.ts';
+import { type Facts, grade, Trainer } from '../../core/tasks.ts';
+import { type Event, type Item, type Lane, type Mode, Run } from './sim.ts';
+import { seeded } from '../../../tests/seeded.ts';
 
 function start(mode: Mode, seed: number): { run: Run; trainer: Trainer } {
   const facts: Facts = {};
