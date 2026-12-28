@@ -122,7 +122,7 @@ function trees(
         g.fillStyle = color;
         g.strokeStyle = color;
         if (trunks) {
-          const tw = s * 0.09;
+          const tw = Math.min(17, s * 0.08);
           g.beginPath();
           g.moveTo(x - tw * 1.6, base + 20);
           g.quadraticCurveTo(x - tw * 0.4, base - 30, x - tw * 0.6 + lean, -10);
@@ -132,23 +132,23 @@ function trees(
           for (let k = 0; k < 4; k++) {
             const by = base - 60 - q() * 140;
             const side = q() > 0.5 ? 1 : -1;
-            g.lineWidth = tw * 0.35;
+            g.lineWidth = Math.min(3.5, tw * 0.3);
             g.beginPath();
             g.moveTo(x + lean * 0.5, by);
             g.quadraticCurveTo(
-              x + side * s * 0.25,
+              x + side * Math.min(s, 130) * 0.25,
               by - 14,
-              x + side * s * 0.45,
+              x + side * Math.min(s, 130) * 0.45,
               by - 26 - q() * 14
             );
             g.stroke();
             for (let m = 0; m < 5; m++) {
               g.beginPath();
               g.ellipse(
-                x + side * s * (0.25 + q() * 0.3),
+                x + side * Math.min(s, 130) * (0.25 + q() * 0.35),
                 by - 22 - q() * 18,
-                10 + q() * 12,
-                6 + q() * 7,
+                9 + q() * 9,
+                5 + q() * 5,
                 0,
                 0,
                 7
@@ -369,8 +369,8 @@ export class Background {
       case 'woods':
         add(0.08, 0.03, 0, trees(270, 26, 110, c0, true), hills(270, 10, c0));
         add(0.2, 0.08, 6, trees(270, 17, 150, c1, true), hills(272, 10, c1));
-        add(0.36, 0.14, 14, trees(280, 11, 200, c2, true), hills(280, 12, c2));
-        add(0.56, 0.24, 34, trees(290, 6, 290, c3, true));
+        add(0.36, 0.14, 14, trees(280, 9, 190, c2, true), hills(280, 12, c2));
+        add(0.56, 0.24, 34, trees(290, 4, 230, c3, true));
         break;
       case 'cave':
         add(0.1, 0.05, 0, rocks(c0, 74, null));
@@ -385,9 +385,9 @@ export class Background {
         add(0.56, 0.22, 62, hills(272, 14, c3, 4));
         break;
       case 'tower':
-        add(0.2, 0.2, 0, wall({ brick: '#6a5080', mortar: '#1c1530' }, false));
-        add(0.34, 0.34, 0, gears('rgba(30,20,48,0.92)', 5, 54));
-        add(0.55, 0.55, 0, gears('rgba(20,13,34,0.95)', 3, 84));
+        add(0.2, 0.2, 0, wall({ brick: '#8a6aa4', mortar: '#2b2145' }, false));
+        add(0.34, 0.34, 0, gears('#33264d', 5, 40));
+        add(0.55, 0.55, 0, gears('#2a1f41', 3, 56));
         break;
       case 'lantern':
         add(0.05, 0.03, 34, hills(250, 16, c0));
@@ -507,8 +507,8 @@ export class Background {
           span) -
         130;
       const y = vh * 0.05 + ((i * 37) % 60);
-      drawGlow(g, i % 2 ? '18,28,44' : '70,92,112', x, y, 95, 0.75);
-      drawGlow(g, '14,22,36', x + 50, y - 12, 80, 0.7);
+      drawGlow(g, i % 2 ? '40,58,82' : '130,155,175', x, y, 95, 0.75);
+      drawGlow(g, '34,50,72', x + 50, y - 12, 80, 0.7);
     }
   }
 

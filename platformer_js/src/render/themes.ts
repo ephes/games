@@ -59,34 +59,34 @@ export const PALETTES: Record<Theme, Palette> = {
   },
   cave: {
     sky: [
-      [0, '#0d0a22'],
-      [0.6, '#1e1746'],
-      [1, '#33235f']
+      [0, '#1b1746'],
+      [0.6, '#3a2f7d'],
+      [1, '#5a4aa6']
     ],
-    ambient: '#7472b4',
-    layers: ['#33296a', '#292058', '#1e1845', '#151133'],
-    haze: 'rgba(120,110,255,0.08)',
-    deep: '#0d0a1e',
-    body: '#3d3866',
-    rim: '#7a72b8',
-    plant: '#3f8fa0',
-    plant2: '#74e0d8',
+    ambient: '#8f8ccc',
+    layers: ['#4c4296', '#3d3580', '#2f2968', '#231e50'],
+    haze: 'rgba(130,140,255,0.16)',
+    deep: '#171233',
+    body: '#554d8c',
+    rim: '#9a90dc',
+    plant: '#3fa0a8',
+    plant2: '#7deadf',
     brick: '#5c5688',
     mortar: '#322d55',
-    wood: '#7a5f6a'
+    wood: '#a07a78'
   },
   storm: {
     sky: [
-      [0, '#0c1424'],
-      [0.45, '#22384e'],
-      [0.8, '#4d6a78'],
-      [1, '#7f9a9a']
+      [0, '#1a2a44'],
+      [0.45, '#3b5b78'],
+      [0.8, '#7597a4'],
+      [1, '#b4c8c0']
     ],
-    ambient: '#8ca4bd',
-    layers: ['#3f5b6b', '#30495a', '#223748', '#172737'],
+    ambient: '#a3b6cc',
+    layers: ['#587a8c', '#446476', '#324e60', '#23394b'],
     haze: 'rgba(190,220,230,0.09)',
     deep: '#101a26',
-    body: '#43505e',
+    body: '#566575',
     rim: '#8c9cab',
     plant: '#6c8f6a',
     plant2: '#b3c47c',

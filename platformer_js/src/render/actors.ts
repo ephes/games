@@ -666,16 +666,16 @@ function drawBoss(g: Ctx, e: Boss, t: number): void {
       g.fill();
     }
     g.fillStyle = '#120a20';
-    ellipse(g, 0, -4, W * 0.42, 9);
+    ellipse(g, 0, -2, W * 0.44, 12);
     const mad = e.phase === 3 || e.state === 'warn';
     g.fillStyle = mad ? '#ff5a6a' : '#ffd35a';
     const open = e.state === 'sleep' ? 0.5 : 4;
-    ellipse(g, -8, -1, 4, open, 0.2);
-    ellipse(g, 8, -1, 4, open, -0.2);
+    ellipse(g, -8, 4, 4.6, open, 0.2);
+    ellipse(g, 8, 4, 4.6, open, -0.2);
     g.fillStyle = '#120a20';
     if (open > 1) {
-      ellipse(g, -7, 0, 1.3, 2.6);
-      ellipse(g, 7, 0, 1.3, 2.6);
+      ellipse(g, -7, 5, 1.4, 2.6);
+      ellipse(g, 7, 5, 1.4, 2.6);
     }
   }
   // The bell

@@ -176,6 +176,8 @@ export function search(
   const heap = new Heap();
   heap.push({ w: start, parent: null, keys: 0, ticks: 0, g: 0, f: h(start) });
   let explored = 0;
+  let near: Node | null = null;
+  let nearest = Infinity;
   while (heap.size && explored < limit) {
     const n = heap.pop();
     explored++;
@@ -227,19 +229,30 @@ export function search(
       const id = key(w);
       if (seen.has(id)) continue;
       seen.add(id);
+      const far = h(w);
+      if (far < nearest) {
+        nearest = far;
+        near = child;
+      }
       child.f =
-        h(w) * 9 + child.g * 0.55 + (from.player.wax - w.player.wax) * 40;
+        far * 9 + child.g * 0.55 + (from.player.wax - w.player.wax) * 40;
       heap.push(child);
     }
   }
+  stuckAt = near
+    ? `${((near as Node).w.player.x / TILE).toFixed(1)},${((near as Node).w.player.y / TILE).toFixed(1)}`
+    : 'start';
   return null;
 }
+/** Where the last failed search came closest to its goal. */
+export let stuckAt = '';
 
 interface Goal {
   name: string;
   x: number;
   y: number;
   done: (w: World) => boolean;
+  safe: boolean;
 }
 
 /** Lamps, gates and the beacon in the order the route passes them. */
@@ -275,12 +288,14 @@ export function goals(l: LevelData): Goal[] {
         done: w =>
           w.entities.some(
             q => q.id === i && (q as unknown as { lit: boolean }).lit
-          )
+          ),
+        // Lighting something while falling into thorns does not count.
+        safe: true
       });
     }
   list.sort((p, q) => q.far - p.far);
   const [x, y] = at(b);
-  return [...list, { name: 'Beacon', x, y, done: w => w.won }];
+  return [...list, { name: 'Beacon', x, y, done: w => w.won, safe: false }];
 }
 
 export function closedGates(w: World): (x: number, y: number) => boolean {

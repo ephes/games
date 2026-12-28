@@ -85,7 +85,8 @@ export class Terrain {
           const py = (y + (dir[1] * s) / 4) * TILE;
           const n = noise(px, py);
           const top = dir[0] > 0;
-          const amp = top ? 0.35 : 1.3;
+          const built = this.theme === 'tower' || this.theme === 'lantern';
+          const amp = built ? 0 : top ? 0.35 : 1.3;
           pts.push([
             px + (dir[1] !== 0 ? n * amp : 0),
             py + (dir[0] !== 0 ? n * amp : 0)

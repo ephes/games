@@ -472,10 +472,9 @@ export class Renderer {
           const x = e.x + Math.random() * e.w;
           const y = e.y + Math.random() * e.h;
           if (Math.abs(x - this.camX - vw / 2) < vw * 0.7)
-            P.add('leaf', x, y, {
+            P.add('streak', x, y, {
               vx: wind.vx * 3.2,
               vy: wind.vy * 3.2,
-              rot: Math.atan2(wind.vy, wind.vx),
               color: '#dff2ff',
               size: 5,
               max: 26

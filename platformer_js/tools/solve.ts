@@ -10,7 +10,14 @@ import { packRoute } from '../src/core/route.ts';
 import { readProject } from '../src/levels/ldtk.ts';
 import type { LevelData } from '../src/sim/types.ts';
 import { World } from '../src/sim/world.ts';
-import { closedGates, distances, fight, goals, search } from './solver.ts';
+import {
+  closedGates,
+  distances,
+  fight,
+  goals,
+  search,
+  stuckAt
+} from './solver.ts';
 
 /**
  * node tools/solve.ts [stage ...]
@@ -53,12 +60,12 @@ function solve(l: LevelData, log: (s: string) => void): string | null {
     const leg = search(
       w,
       distances(l, g.x, g.y, closedGates(w)),
-      g.done,
-      90000
+      v => g.done(v) && (!g.safe || v.player.grounded),
+      60000
     );
     if (!leg) {
       log(
-        `FAILED: ${g.name} at ${g.x},${g.y} from ${(w.player.x / 16).toFixed(1)},${(w.player.y / 16).toFixed(1)}`
+        `FAILED (closest ${stuckAt}): ${g.name} at ${g.x},${g.y} from ${(w.player.x / 16).toFixed(1)},${(w.player.y / 16).toFixed(1)}`
       );
       return null;
     }

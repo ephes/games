@@ -139,6 +139,10 @@ const TEXT = {
     de: 'Runter und Flamme ruft dein Licht zurück, ohne zu springen.',
     en: 'Down and flame calls your light back without a leap.'
   },
+  'hint.bridge': {
+    de: 'Wirf dein Licht nach hinten oder ganz weit weg, dann trägt die Tinte.',
+    en: 'Throw your light back or far away and the ink will hold.'
+  },
   'hint.lily': {
     de: 'Feuerlilien geben dir in der Luft einen neuen Wurf.',
     en: 'Fire lilies give you another throw in mid-air.'

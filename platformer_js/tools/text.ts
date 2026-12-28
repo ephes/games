@@ -3,12 +3,12 @@ import { ENTITIES, TERRAIN } from './schema.ts';
 
 /**
  * Text form of a stage: blocks of characters joined left to right (or top to
- * bottom with `stack: v`). Lines starting with `@` set fields of the next
+ * bottom with `stack: v`). A block starts with `--- title`. Lines starting with `@` set fields of the next
  * entity with that character, in reading order within the block. Size and
  * offsets: `cw` and `ch` in tiles, `ox` and `oy` in pixels.
  */
 export function parseText(text: string): LevelData {
-  const [head, ...blocks] = text.split(/^---.*\n/m);
+  const [head, ...blocks] = text.split(/^(?=---)/m);
   const meta: Record<string, string> = {};
   for (const line of head!.split('\n')) {
     const m = /^(\w+):\s*(.*)$/.exec(line);
@@ -17,11 +17,15 @@ export function parseText(text: string): LevelData {
   const vertical = meta['stack'] === 'v';
   const fill = meta['fill'] ?? '.';
   const parsed = blocks.map(b => {
-    const lines = b.split('\n').filter(l => l.trim().length);
+    const [title = '', ...rest] = b.split('\n');
+    const lines = rest.filter(l => l.trim().length);
+    // `lift=3` repeats the last row, which raises the block.
+    const lift = Number(/lift=(\d+)/.exec(title)?.[1] ?? 0);
     const rows = lines.filter(l => !l.startsWith('@'));
     const params = lines
       .filter(l => l.startsWith('@'))
       .map(l => l.slice(1).trim().split(/\s+/));
+    rows.push(...Array<string>(lift).fill(rows.at(-1)!));
     const w = Math.max(...rows.map(r => r.length));
     return { rows: rows.map(r => r.padEnd(w, '.')), params, w };
   });

@@ -10,7 +10,8 @@ type Kind =
   | 'ink'
   | 'cap'
   | 'shard'
-  | 'leaf';
+  | 'leaf'
+  | 'streak';
 
 interface Particle {
   kind: Kind;
@@ -93,6 +94,8 @@ export class Particles {
           p.vx *= 0.93;
           p.vy *= 0.93;
           break;
+        case 'streak':
+          break;
         case 'leaf':
           p.vx += Math.sin(p.life / 14) * 0.012;
           break;
@@ -147,6 +150,15 @@ export class Particles {
           break;
         case 'star':
           star(g, p.x, p.y, p.size * (0.4 + k), p.rot);
+          break;
+        case 'streak':
+          g.globalAlpha = Math.sin(k * Math.PI) * 0.5;
+          g.strokeStyle = p.color;
+          g.lineWidth = 0.9;
+          g.beginPath();
+          g.moveTo(p.x, p.y);
+          g.lineTo(p.x - p.vx * 7, p.y - p.vy * 7);
+          g.stroke();
           break;
         case 'leaf':
           ellipse(g, p.x, p.y, p.size, p.size * 0.45, p.rot);
