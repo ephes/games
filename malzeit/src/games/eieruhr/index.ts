@@ -223,7 +223,7 @@ function mount(root: HTMLElement, app: App): () => void {
     ready = 3;
     audio.play(null);
     start();
-    text.textContent = 'Gleich geht’s los!';
+    text.textContent = 'Gleich los!';
     ask.classList.remove('learn');
     pad.display.hidden = true;
     pad.root.classList.add('off');

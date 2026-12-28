@@ -58,6 +58,10 @@
     border-radius: 24px;
     transform: translateY(-50%);
   }
+  /* The card is narrow here, and 12 · 12 = 144 has to fit. */
+  .quizcard .ask {
+    font-size: clamp(30px, 5.9vw, 50px);
+  }
   .eieruhr .hud {
     right: min(calc(44vw + 24px), 404px);
   }

@@ -5,7 +5,18 @@ import { fits, saved } from '../../../tools/play.ts';
 export async function play(p: Page): Promise<string> {
   await p.locator('.go').first().click();
   // Three seconds of getting ready first.
+  await fits(p);
   await p.evaluate(`pump(60 * 4)`);
+  // The widest task there is; which one comes is left to chance.
+  await p.evaluate(`(() => {
+      const text = document.querySelector('.ask').firstChild;
+      window.shown = text.textContent;
+      text.textContent = '12 · 12 = ';
+    })()`);
+  await fits(p);
+  await p.evaluate(
+    `document.querySelector('.ask').firstChild.textContent = shown`
+  );
   for (let i = 0; i < 5; i++) {
     const n = await p.evaluate<number>(`eieruhr.quiz().task.result`);
     for (const k of String(n)) await p.keyboard.press(k);
