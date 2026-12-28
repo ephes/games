@@ -45,16 +45,24 @@ async function open(name: string, screen: string, id = ''): Promise<Page> {
       'malzeit',
       JSON.stringify({ v: 1, games: { popcorn: { floor: 21 } } })
     );
-    let queue: FrameRequestCallback[] = [];
+    let queue: { id: number; run: FrameRequestCallback }[] = [];
+    let last = 0;
     let now = 1000;
-    window.requestAnimationFrame = f => queue.push(f);
+    window.requestAnimationFrame = run => {
+      queue.push({ id: ++last, run });
+      return last;
+    };
+    window.cancelAnimationFrame = id => {
+      queue = queue.filter(f => f.id !== id);
+    };
     Object.assign(window, {
+      waiting: () => queue.length,
       pump: (n: number) => {
         for (let i = 0; i < n; i++) {
           now += 1000 / 60;
           const due = queue;
           queue = [];
-          for (const f of due) f(now);
+          for (const f of due) f.run(now);
         }
       }
     });
@@ -70,6 +78,8 @@ try {
   const ids = readdirSync('src/games').filter(
     id => !id.startsWith('.') && (!only.length || only.includes(id))
   );
+  for (const id of only)
+    if (!ids.includes(id)) throw new Error(`there is no game "${id}"`);
   const checks = ids.map(async id => {
     const { play } = (await import(
       pathToFileURL(resolve('src/games', id, 'browser.ts')).href
@@ -100,6 +110,8 @@ try {
         await page.evaluate(`pump(20)`);
         await page.evaluate(`location.hash = ''`);
         await page.locator('#app.overview').waitFor();
+        if (await page.evaluate(`waiting()`))
+          throw new Error(`${id} goes on running after it was left`);
       }
     } catch (e) {
       problems.push(`tour: ${(e as Error).message}`);

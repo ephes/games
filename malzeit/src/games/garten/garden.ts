@@ -146,7 +146,7 @@ export function water(g: Garden, at: number, now: number): void {
   const bed = g.beds[at];
   if (!bed || bed.ripe <= now) return;
   const part = g.helpers.includes('regentonne') ? 0.9 : 0.45;
-  const cut = (bed.ripe - now) * part;
+  const cut = Math.round((bed.ripe - now) * part);
   bed.ripe -= cut;
   bed.planted -= cut;
 }

@@ -144,6 +144,8 @@ function mount(root: HTMLElement, app: App): () => void {
   /** Peas of this run that are in the purse already. */
   let banked = 0;
   let bestBefore = 0;
+  /** Mode of this run; another tab may choose a different one meanwhile. */
+  let mode: Mode = progress.mode;
   let answers: number[] = [];
 
   const canvas = el('canvas', { 'aria-hidden': 'true' });
@@ -366,9 +368,10 @@ function mount(root: HTMLElement, app: App): () => void {
     audio.play(SONG);
     audio.hush(false);
     trainer = app.trainer();
-    run = new Run(progress.mode, trainer);
+    mode = progress.mode;
+    run = new Run(mode, trainer);
     banked = 0;
-    bestBefore = progress.best[progress.mode];
+    bestBefore = progress.best[mode];
     state = 'play';
     leaving = 0;
     shown = '';
@@ -421,7 +424,6 @@ function mount(root: HTMLElement, app: App): () => void {
   /** Puts what was collected since the last time into the purse. */
   function bank(): void {
     const m = Math.floor(run.dist);
-    const mode = progress.mode;
     const got = run.peas - banked;
     banked = run.peas;
     save(p => {

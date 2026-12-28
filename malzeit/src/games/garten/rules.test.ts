@@ -26,6 +26,13 @@ describe('Naschgarten', () => {
     expect(g.harvest(x, 1, T + 15_000, false)).toBe(5);
   });
 
+  it('reads a watered bed back exactly as it was stored', () => {
+    const x = empty();
+    g.plant(x, 0, 'radies', { a: 6, b: 7 }, T);
+    g.water(x, 0, T + 1234);
+    expect(g.readGarden(JSON.parse(JSON.stringify(x))).beds).toEqual(x.beds);
+  });
+
   it('grows faster with water, and keeps what has grown', () => {
     const x = empty();
     g.plant(x, 0, 'moehre', { a: 2, b: 2 }, T);
