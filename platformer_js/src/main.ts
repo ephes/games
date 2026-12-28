@@ -41,6 +41,8 @@ class Game {
   private intro = false;
   private best = false;
   private saved = false;
+  /** Decides at the moment of winning which ending is shown. */
+  private foundAll = false;
   private shownWax = -1;
   private shownSparks = -1;
   private shownFlies = -1;
@@ -69,9 +71,7 @@ class Game {
       }
     });
     this.applySettings();
-    follow(this.save, () => {
-      if (this.mode === 'title') this.title();
-    });
+    follow(this.save, () => this.applySettings());
     this.input.onPause = () => this.escape();
     this.input.onTouch = () => {
       if ($('game').classList.contains('touch')) return;
@@ -216,6 +216,11 @@ class Game {
     this.saved = true;
     const w = this.world;
     const run = { ticks: w.wonAt, sparks: w.sparks, fireflies: w.fireflies };
+    this.foundAll = STAGES.every(
+      s =>
+        !total(s, 'Firefly') ||
+        this.save.stages[s.id]?.fireflies === (1 << total(s, 'Firefly')) - 1
+    );
     this.best = record(this.save, STAGES[this.index]!.id, run);
     store(this.save);
   }
@@ -338,11 +343,7 @@ class Game {
     if (!this.saved) this.saveRun();
     $('touch').classList.add('rest');
     if (w.level.theme === 'lantern') {
-      const all = STAGES.every(
-        s =>
-          s.id === w.level.id ||
-          this.save.stages[s.id]?.fireflies === (1 << total(s, 'Firefly')) - 1
-      );
+      const all = this.foundAll;
       if (since === 90) this.card('', tr('end1'));
       if (since === 420) this.card('', tr('end2'));
       if (since === 750 && all) this.card('', tr('endAll'));

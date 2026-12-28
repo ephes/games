@@ -76,7 +76,9 @@ export function parseSave(raw: string | null, base: SaveData): SaveData {
 export function follow(d: SaveData, then: () => void): void {
   addEventListener('storage', e => {
     if (e.key !== KEY && e.key !== null) return;
-    d.stages = parseSave(e.newValue, fresh()).stages;
+    const now = parseSave(e.newValue, fresh());
+    d.stages = now.stages;
+    Object.assign(d.settings, now.settings);
     then();
   });
 }

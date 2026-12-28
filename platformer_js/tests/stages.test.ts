@@ -60,7 +60,7 @@ it('no flame stays behind when the arena closes', () => {
   for (const wait of [0, 5, 20, 40]) {
     const w = new World(stages.at(-1)!);
     const b = w.boss!;
-    while (w.player.x < b.left - 60 + wait) w.step(KEY.right);
+    while (w.player.x < b.left - 60 + wait && w.tick < 600) w.step(KEY.right);
     w.step(KEY.up | KEY.left | KEY.flame);
     while (!b.active && w.tick < 900) w.step(KEY.right);
     expect(b.fighting).toBe(true);
