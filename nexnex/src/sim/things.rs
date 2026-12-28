@@ -154,7 +154,7 @@ impl Thing {
             }
     }
 
-    fn vanish(&mut self) {
+    pub(super) fn vanish(&mut self) {
         self.gone = true;
         self.timer = 0;
         self.body.vx = 0.0;

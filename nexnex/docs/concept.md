@@ -25,7 +25,8 @@ lights through the night forest and the ruins down to the embers.
   glass does not.
 - You keep your speed. A swap that starts or ends in the air adds a tiny hop,
   so there is time to look around.
-- Each thing swaps once, then its glow is gone until you stand on the ground.
+- Each thing swaps once, then its glow is gone until you have stood on the
+  ground.
   In the air you therefore need a *different* thing for every hop.
 - Lanterns drift home after a few seconds, lost crates and enemies come back.
   Whatever goes wrong, the last lamp is one key press (R) away.
@@ -50,12 +51,13 @@ The controls follow what well-loved platformers do. Numbers are in
 | Short freeze on every swap, so the eye can follow | 4 ticks |
 
 The camera looks ahead in the direction of travel, follows height only after
-landing, and never shows anything outside the level.
+landing, and stops at the edges of the level.
 
 ## Levels
 
 Each level has one new idea and four steps: meet it safely, use it, meet it with
-a twist, then a proud finish. Three stars per level are for the curious.
+a twist, then a proud finish. Three stars in every level but the last fight are for the
+curious.
 
 | # | Level | Place | New |
 | --- | --- | --- | --- |

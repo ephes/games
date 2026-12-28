@@ -25,6 +25,9 @@ pub struct Save {
     pub music: u8,
     pub sound: u8,
     pub deaths: u32,
+    /// Deaths since the last time this was stored.
+    #[serde(skip)]
+    fresh_deaths: u32,
 }
 
 impl Default for Save {
@@ -35,25 +38,68 @@ impl Default for Save {
             music: 6,
             sound: 8,
             deaths: 0,
+            fresh_deaths: 0,
         }
     }
 }
 
 impl Save {
     pub fn load() -> Self {
-        read()
-            .and_then(|text| match serde_json::from_str(&text) {
-                Ok(save) => Some(save),
-                Err(error) => {
-                    warn!("Saved progress could not be read: {error}");
-                    None
-                }
-            })
-            .unwrap_or_default()
+        Self::stored().unwrap_or_default()
     }
 
-    pub fn store(&self) {
-        match serde_json::to_string_pretty(self) {
+    fn stored() -> Option<Self> {
+        let text = read()?;
+        match serde_json::from_str(&text) {
+            Ok(save) => Some(save),
+            Err(error) => {
+                warn!("Saved progress could not be read, keeping a copy: {error}");
+                keep_aside(&text);
+                None
+            }
+        }
+    }
+
+    pub fn died(&mut self) {
+        self.deaths += 1;
+        self.fresh_deaths += 1;
+    }
+
+    /// Takes over what another window has stored in the meantime.
+    fn merge(&mut self, stored: &Save) {
+        for (id, best) in &stored.levels {
+            if best.done {
+                self.record(id, *best);
+            }
+        }
+        self.deaths = stored.deaths + self.fresh_deaths;
+    }
+
+    /// Stores progress. Settings stay as they were stored last, maybe by
+    /// another window.
+    pub fn store(&mut self) {
+        self.put(false);
+    }
+
+    pub fn store_settings(&mut self) {
+        self.put(true);
+    }
+
+    fn put(&mut self, settings: bool) {
+        let mut out = None;
+        if let Some(stored) = Self::stored() {
+            self.merge(&stored);
+            if !settings {
+                out = Some(Self {
+                    german: stored.german,
+                    music: stored.music,
+                    sound: stored.sound,
+                    ..self.clone()
+                });
+            }
+        }
+        self.fresh_deaths = 0;
+        match serde_json::to_string_pretty(out.as_ref().unwrap_or(self)) {
             Ok(text) => write(&text),
             Err(error) => warn!("Progress could not be saved: {error}"),
         }
@@ -119,6 +165,13 @@ mod store {
         }
     }
 
+    /// A file that cannot be read is not lost when the next one is written.
+    pub fn keep_aside(text: &str) {
+        if let Some(path) = path() {
+            let _ = std::fs::write(path.with_extension("broken"), text);
+        }
+    }
+
     pub fn speaks_german() -> bool {
         let lang = ["LC_ALL", "LC_MESSAGES", "LANG"]
             .iter()
@@ -146,6 +199,12 @@ mod store {
         }
     }
 
+    pub fn keep_aside(text: &str) {
+        if let Some(storage) = storage() {
+            let _ = storage.set_item("nexnex-save-broken", text);
+        }
+    }
+
     pub fn speaks_german() -> bool {
         web_sys::window()
             .and_then(|w| w.navigator().language())
@@ -153,7 +212,7 @@ mod store {
     }
 }
 
-use store::{read, speaks_german, write};
+use store::{keep_aside, read, speaks_german, write};
 
 #[cfg(test)]
 mod tests {
@@ -172,6 +231,27 @@ mod tests {
         save.record("a", run(700, 9, 0b100));
         assert_eq!(save.best("a"), run(500, 9, 0b101));
         assert_eq!(save.best("b"), Best::default());
+    }
+
+    #[test]
+    fn keeps_what_another_window_stored() {
+        let best = |stars| Best {
+            done: true,
+            ticks: 100,
+            glimmers: 1,
+            stars,
+        };
+        let mut other = Save::default();
+        other.record("a", best(0b1));
+        other.deaths = 5;
+        let mut save = Save::default();
+        save.record("a", best(0b10));
+        save.record("b", best(0));
+        save.died();
+        save.merge(&other);
+        assert_eq!(save.best("a").stars, 0b11);
+        assert!(save.best("b").done);
+        assert_eq!(save.deaths, 6);
     }
 
     #[test]

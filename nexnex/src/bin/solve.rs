@@ -156,7 +156,8 @@ fn wins(level: &Level, run: &[Input]) -> Option<usize> {
     for (i, input) in run.iter().enumerate() {
         world.step(*input);
         if world.won {
-            return Some(i);
+            // Only a run with every star and no accident proves the level.
+            return (world.deaths == 0 && world.stars().iter().all(|s| *s)).then_some(i);
         }
     }
     None
@@ -271,7 +272,14 @@ fn solve(n: usize, level: &Level, way: Option<&str>, width: usize) -> Option<Vec
     let mut run: Vec<_> = keys.iter().rev().flat_map(|k| [Input(*k); HOLD]).collect();
     // A few quiet ticks for the walk through the gate.
     run.extend([Input::default(); 10]);
-    wins(level, &run).map(|_| run)
+    if wins(level, &run).is_none() {
+        println!(
+            "{n:2} {:<16} the way in levels/runs leaves out a star",
+            level.id
+        );
+        return None;
+    }
+    Some(run)
 }
 
 fn feet_cell(world: &World) -> (i32, i32) {

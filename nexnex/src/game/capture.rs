@@ -28,6 +28,7 @@ fn shoot(
     *frame += 1;
     if let Some((folder, every)) = &options.shots
         && frame.is_multiple_of(*every)
+        && options.frames.is_none_or(|n| *frame <= n)
     {
         commands
             .spawn(Screenshot::primary_window())

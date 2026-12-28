@@ -37,6 +37,7 @@ pub struct Options {
     /// Write every n-th frame to this folder, for pictures and films.
     pub shots: Option<(std::path::PathBuf, u32)>,
     /// Stop after this many frames.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub frames: Option<u32>,
     pub screen: Option<Screen>,
 }

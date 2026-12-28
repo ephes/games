@@ -1,6 +1,6 @@
 //! Runs the simulation: loads levels, reads the controls, steps the world.
 
-use super::{Options, Screen, save::Best, save::Save};
+use super::{Screen, save::Best, save::Save};
 use bevy::prelude::*;
 use nexnex::{
     level::{Level, parse_project},
@@ -139,6 +139,8 @@ pub struct Pad {
     pub game: Input,
     /// Pressed since the last tick, so quick taps are never lost.
     tapped: u8,
+    /// Keys that chose something in a menu, until they are let go.
+    muted: u8,
     pub up: bool,
     pub down: bool,
     pub left: bool,
@@ -147,6 +149,15 @@ pub struct Pad {
     pub back: bool,
     pub pause: bool,
     pub restart: bool,
+}
+
+impl Pad {
+    /// What is held now belongs to the menu, not to the game.
+    pub fn mute(&mut self) {
+        self.muted |= self.game.0 & (Input::JUMP | Input::SWAP);
+        self.game.0 &= !self.muted;
+        self.tapped = 0;
+    }
 }
 
 pub fn read_input(
@@ -225,8 +236,9 @@ pub fn read_input(
     held |= tilt;
     hit |= tilt & !*stick;
     *stick = tilt;
-    pad.game = Input(held);
-    pad.tapped |= hit;
+    pad.muted &= held;
+    pad.game = Input(held & !pad.muted);
+    pad.tapped |= hit & !pad.muted;
     pad.up = hit & Input::UP != 0;
     pad.down = hit & Input::DOWN != 0;
     pad.left = hit & Input::LEFT != 0;
@@ -243,7 +255,6 @@ pub fn step(
     mut happened: ResMut<Happened>,
     mut save: ResMut<Save>,
     screen: Res<State<Screen>>,
-    options: Res<Options>,
     levels: Res<Levels>,
     mut next: ResMut<NextState<Screen>>,
 ) {
@@ -268,7 +279,7 @@ pub fn step(
         .any(|e| matches!(e, Event::Die(..)))
         && !session.demo
     {
-        save.deaths += 1;
+        save.died();
     }
     happened.0.extend(session.sim.events.iter().copied());
     if !session.sim.won {
@@ -282,11 +293,12 @@ pub fn step(
         }
         return;
     }
+    if session.won_for == 1 && session.replay.is_none() {
+        // At once, so leaving early loses nothing.
+        save.record(&session.sim.level.id, session.result());
+        save.store();
+    }
     if session.won_for == 50 && *screen.get() == Screen::Play {
-        if options.replay.is_none() {
-            save.record(&session.sim.level.id, session.result());
-            save.store();
-        }
         next.set(Screen::Done);
     }
 }

@@ -4,6 +4,8 @@ A small platformer with one trick: **trade places with light.** Everything with
 a mint glow swaps positions with you at the press of a button. Nine levels, a
 last fight, 24 stars, in German and English.
 
+![Six scenes from the game](docs/screenshots.jpg)
+
 The idea and the rules are in [docs/concept.md](docs/concept.md), where the
 pictures and sounds come from in [CREDITS.md](CREDITS.md).
 
@@ -55,7 +57,8 @@ smaller. The version of `wasm-bindgen-cli` has to match the one in `Cargo.lock`.
 The game loads `assets/nexnex.ldtk`. There are two ways to change it:
 
 - Open it in [LDtk](https://ldtk.io), save, then run
-  `python3 tools/levels.py dump assets/nexnex.ldtk`.
+  `python3 tools/levels.py dump`. The text maps hold one thing per cell; if two
+  share one, the script says so and writes nothing.
 - Edit the text maps in `levels/`, then run `python3 tools/levels.py build`.
   The characters are explained at the top of the script.
 

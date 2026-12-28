@@ -1,6 +1,6 @@
 //! The Snuffer: a lump of darkness that only falling light can hurt.
 
-use super::{DT, Event, GRAVITY, MAX_FALL, Rect, World, approach};
+use super::{DT, Event, GRAVITY, MAX_FALL, Rect, ThingKind, World, approach};
 
 pub const BOSS_HP: u8 = 4;
 
@@ -71,12 +71,23 @@ impl World<'_> {
                 BossState::Hurt
             });
             boss.body.vx = 0.0;
+            let beaten = boss.hp == 0;
             let (x, y) = boss.body.rect.center();
             self.events.push(if boss.hp == 0 {
                 Event::BossDie(x, y)
             } else {
                 Event::BossHit(x, y)
             });
+            if beaten {
+                // The fight is over: nothing may spoil it now.
+                for t in &mut self.things {
+                    if t.kind == ThingKind::Orb && !t.gone {
+                        let (x, y) = t.body.rect.center();
+                        t.vanish();
+                        self.events.push(Event::OrbPop(x, y));
+                    }
+                }
+            }
         }
         hit
     }
@@ -85,7 +96,7 @@ impl World<'_> {
         let Some(mut boss) = self.boss.take() else {
             return;
         };
-        boss.timer += 1;
+        boss.timer = boss.timer.saturating_add(1);
         let player = self.player.body.rect.center();
         let (x, y) = boss.body.rect.center();
         let rage = super::boss::BOSS_HP - boss.hp;

@@ -141,6 +141,8 @@ pub struct Player {
     pub hold: u8,
     pub cooldown: u8,
     pub safe: u8,
+    /// Stood on the ground since the last swap.
+    pub landed: bool,
     /// Counts down after dying; the world resets when it reaches zero.
     pub dying: u8,
 }
@@ -196,6 +198,7 @@ pub struct Crumbling {
 #[derive(Clone, Debug)]
 pub struct World<'a> {
     pub level: &'a Level,
+    /// Counts while the world moves; stands still during freezes.
     pub tick: u32,
     pub player: Player,
     pub things: Vec<Thing>,
@@ -237,6 +240,7 @@ impl<'a> World<'a> {
                 hold: 0,
                 cooldown: 0,
                 safe: 0,
+                landed: true,
                 dying: 0,
             },
             things: Vec::new(),
@@ -348,6 +352,7 @@ impl<'a> World<'a> {
             hold: 0,
             cooldown: 0,
             safe: 0,
+            landed: true,
             dying: 0,
         };
         self.dark_y = (self.level.dark_speed > 0.0).then_some((y + 150) as f32);
@@ -365,7 +370,6 @@ impl<'a> World<'a> {
 
     pub fn step(&mut self, input: Input) {
         self.events.clear();
-        self.tick += 1;
         let pressed = Input(input.0 & !self.last.0);
         self.last = input;
         if self.won {
@@ -393,6 +397,7 @@ impl<'a> World<'a> {
             self.freeze -= 1;
             return;
         }
+        self.tick += 1;
 
         self.update_doors();
         self.update_crumbling();
@@ -527,12 +532,14 @@ impl<'a> World<'a> {
             if !was_grounded {
                 self.events.push(Event::Land(falling));
             }
-            if self.player.cooldown == 0 && self.things.iter().any(|t| t.spent) {
-                for t in &mut self.things {
-                    t.spent = false;
-                }
-                self.events.push(Event::Relight);
+        }
+        // A buffered jump may leave the ground in the same tick.
+        self.player.landed |= grounded || self.player.on_ground;
+        if self.player.landed && self.player.cooldown == 0 && self.things.iter().any(|t| t.spent) {
+            for t in &mut self.things {
+                t.spent = false;
             }
+            self.events.push(Event::Relight);
         }
     }
 
@@ -729,6 +736,7 @@ impl<'a> World<'a> {
         p.hold = 0;
         p.coyote = 0;
         p.on_ground = false;
+        p.landed = false;
         if airborne || !kind.stands() {
             p.body.vy = p.body.vy.min(-SWAP_HOP);
         }

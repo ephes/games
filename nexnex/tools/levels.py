@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Turns the text maps in levels/ into the LDtk project the game loads, and back.
 
-    python3 tools/levels.py build   levels/*.txt        -> assets/nexnex.ldtk
-    python3 tools/levels.py dump    assets/nexnex.ldtk  -> levels/*.txt
+    python3 tools/levels.py build    levels/*.txt         -> assets/nexnex.ldtk
+    python3 tools/levels.py dump     assets/nexnex.ldtk   -> levels/*.txt
 
 Edit whichever you like better. After saving in LDtk run `dump`, after editing
 text run `build`; both directions keep everything the game reads.
@@ -110,7 +110,7 @@ def read_text(path):
         if not line.strip():
             continue
         char, kind, args = re.match(r"(\w) = (\w+)\s*(.*)", line).groups()
-        legend[char] = (kind, dict(re.findall(r'(\w+)="([^"]*)"', args)) | dict(re.findall(r"(\w+)=([^\s\"]+)", args)))
+        legend[char] = (kind, parse_args(args))
     cells = [[0] * w for _ in rows]
     entities = []
     doors = set()
@@ -131,8 +131,6 @@ def read_text(path):
                     if name == "to":
                         dx, dy = (int(v) for v in value.split(","))
                         value = {"cx": x + dx, "cy": y + dy}
-                    if name in ("de", "en"):
-                        value = value.replace("|", "\n")
                     fields[name] = value
                 height = 1
                 if kind == "Door":
@@ -145,6 +143,21 @@ def read_text(path):
             else:
                 raise SystemExit(f"{path.name}: unknown character {c!r} at {x},{y}")
     return meta, cells, entities
+
+
+def parse_args(text):
+    """name=value pairs; a value in quotes is a text, see `quote`."""
+    out = {}
+    for name, text_value, value in re.findall(r'(\w+)=(?:"((?:[^"\\]|\\.)*)"|(\S+))', text):
+        if not value:
+            value = re.sub(r"\\(.)|\|", lambda m: m[1] or "\n", text_value)
+        out[name] = value
+    return out
+
+
+def quote(text):
+    """A line break becomes |, and \\ goes before a real | or quote."""
+    return '"' + re.sub(r'([\\"|])', r"\\\1", text or "").replace("\n", "|") + '"'
 
 
 def scatter(meta, cells, entities):
@@ -461,6 +474,7 @@ def build():
 
 def dump():
     project = json.loads(LDTK.read_text())
+    files = {}
     for index, level in enumerate(project["levels"]):
         fields = {f["__identifier"]: f["__value"] for f in level["fieldInstances"]}
         layers = {l["__identifier"]: l for l in level["layerInstances"]}
@@ -485,7 +499,7 @@ def dump():
                     if name == "to":
                         v = f"{v['cx'] - x},{v['cy'] - y}"
                     elif name in ("de", "en"):
-                        v = '"' + (v or "").replace("\n", "|") + '"'
+                        v = quote(v)
                     args.append(f"{name}={v}")
                 key = f"{kind} {' '.join(args)}"
                 free = (c for c in "abcdefghijklmnopqrstu" if c not in legend.values())
@@ -493,14 +507,20 @@ def dump():
                 if char is None:
                     raise SystemExit(f"{level['identifier']}: more than 21 different settings, please simplify")
             for k in range(e["height"] // T if kind == "Door" else 1):
+                if rows[y + k][x] != ".":
+                    raise SystemExit(
+                        f"{level['identifier']}: {kind} at {x},{y + k} shares its cell with something else. "
+                        "The text maps hold one thing per cell, please move one of them. Nothing was written."
+                    )
                 rows[y + k][x] = char
         text = [f"id: {level['identifier']}", f"de: {fields['name_de']}", f"en: {fields['name_en']}", f"biome: {fields['biome']}"]
         if fields.get("dark_speed"):
             text.append(f"dark: {fields['dark_speed']:g}")
         text += ["---", *("".join(r) for r in rows), "---"]
         text += [f"{c} = {k}" for k, c in legend.items()]
-        path = TEXT / f"{index + 1:02}.txt"
-        path.write_text("\n".join(text) + "\n")
+        files[TEXT / f"{index + 1:02}.txt"] = "\n".join(text) + "\n"
+    for path, text in files.items():
+        path.write_text(text)
         print(path.relative_to(ROOT))
 
 

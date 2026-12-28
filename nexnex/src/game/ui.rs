@@ -146,7 +146,7 @@ fn entries(screen: Screen, paused: bool, levels: &Levels) -> Vec<Entry> {
 
 pub fn navigate(
     mut commands: Commands,
-    pad: Res<Pad>,
+    mut pad: ResMut<Pad>,
     levels: Res<Levels>,
     screen: Res<State<Screen>>,
     mut next: ResMut<NextState<Screen>>,
@@ -168,6 +168,8 @@ pub fn navigate(
             return;
         }
         if pad.restart && !session.paused {
+            // Whoever interferes with a recorded run takes over.
+            session.replay = None;
             session.sim.restart();
             view.cut();
             return;
@@ -205,11 +207,11 @@ pub fn navigate(
         if let Some(value) = value {
             *value = (*value as i32 + turn).clamp(0, 10) as u8;
             beep.write(Beep("pick"));
-            save.store();
+            save.store_settings();
         } else if chosen == Entry::Language {
             save.german = !save.german;
             beep.write(Beep("pick"));
-            save.store();
+            save.store_settings();
         }
         return;
     }
@@ -237,6 +239,7 @@ pub fn navigate(
             if let Some(session) = &mut session {
                 session.paused = false;
                 if chosen == Entry::Retry {
+                    session.replay = None;
                     session.sim.restart();
                     view.cut();
                 }
@@ -274,16 +277,17 @@ pub fn navigate(
                 &mut save.sound
             };
             *value = if *value >= 10 { 0 } else { *value + 1 };
-            save.store();
+            save.store_settings();
         }
         Entry::Language => {
             save.german = !save.german;
-            save.store();
+            save.store_settings();
         }
         Entry::Quit => {
             exit.write(AppExit::Success);
         }
     }
+    pad.mute();
     beep.write(Beep("pick"));
 }
 
@@ -382,7 +386,7 @@ fn describe(
                 page.hud = Some((found, all, s.sim.stars()));
             }
             let level = s.sim.level;
-            if s.ticks < 150 && s.sim.deaths == 0 {
+            if s.ticks < 150 && s.sim.deaths == 0 && !paused {
                 page.card = Some((
                     format!("Level {}", s.index + 1),
                     save.text(&level.name_de, &level.name_en).into(),

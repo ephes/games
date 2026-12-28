@@ -185,7 +185,16 @@ pub fn level_scene(
             .abs()
             .max((sign.at.y - player.y).abs() * 0.8);
         let alpha = ((150.0 - far) / 40.0).clamp(0.0, 1.0);
-        color.0 = Color::srgba(0.93, 0.95, 1.0, if session.demo { 0.0 } else { alpha });
+        color.0 = Color::srgba(
+            0.93,
+            0.95,
+            1.0,
+            if session.demo || session.paused {
+                0.0
+            } else {
+                alpha
+            },
+        );
     }
     let want = (session.index, save.german);
     if *shown == Some(want) || !painter.ready() {

@@ -108,6 +108,17 @@ fn light_returns_on_the_ground() {
 }
 
 #[test]
+fn light_returns_even_if_the_player_jumps_on_at_once() {
+    let level = room(&[EMPTY, EMPTY, EMPTY, EMPTY, ".P....B.............", FLOOR]);
+    let mut world = World::new(&level);
+    // Jumping during the freeze is remembered and starts in the first tick.
+    hold(&mut world, Input::SWAP, 2);
+    assert!(world.things[0].spent);
+    hold(&mut world, Input::JUMP, 15);
+    assert!(!world.player.on_ground && !world.things[0].spent);
+}
+
+#[test]
 fn walls_block_the_link_and_glass_does_not() {
     let wall = room(&[EMPTY, "....#...............", ".P..#.L.............", FLOOR]);
     let glass = room(&[EMPTY, "....G...............", ".P..G.L.............", FLOOR]);
