@@ -29,6 +29,9 @@ run `npm run dev -- --host`.
 | Recall | down and flame              | down and flame      | drag down and tap the flame |
 | Pause  | escape, `P`                 | start               | pause button                |
 
+On the iPhone the game fills the screen when it is started from the home screen
+(Share, then Add to Home Screen).
+
 Progress is stored in the browser. The settings offer easier rules, separate
 volumes and switches for shaking and flashes. The game speaks German and
 English.

@@ -396,7 +396,7 @@ export function drawArenaGate(g: Ctx, b: Boss, w: World): void {
   const k = b.fighting
     ? 1 - clamp((w.tick - b.wokeAt) / 24, 0, 1)
     : clamp(1 - b.timer / 110, 0, 1);
-  bars(g, { x: b.left - 14, y, w: 12, h: b.floor - y }, k);
+  bars(g, { x: b.left - 26, y, w: 25, h: b.floor - y }, k);
 }
 
 /** A portcullis; `k` runs from 0 (closed) to 1 (open). */
