@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+NexNex is a new game. The prototype with its sample map, Rapier and
+`bevy_ecs_ldtk` is gone.
+
+- One idea carries it: trade places with everything that glows. Lanterns,
+  crates, enemies, moths and sparks all answer to the same key.
+- Nine levels in three places, from first steps to a last fight, with lamps to
+  return to, 24 stars, glimmers to collect and an ending.
+- New look: parallax night forest, ruins and embers, soft pools of light,
+  particles, and an animated fox. New music and sounds.
+- Title, level selection, pause, results, volume, German and English, saved
+  progress, gamepad support.
+- Movement with coyote time, buffered presses, variable jump height and corner
+  forgiveness.
+- Levels can be edited in LDtk or as text. A solver finds a way through each
+  level with all stars; tests replay these runs.
+- Runs in the browser, see the README.
+- Bevy 0.20.1. The vendored `parry2d` is no longer needed.
+- All pictures, sounds and fonts now have a clear free licence, see CREDITS.md.
+
+## Before the rework
+
+These notes are about the old prototype.
+
 - Let the player jump from the ground again. Entities scaled by LDtk got a foot
   sensor that was scaled twice and hung above their feet, so the shipped player
   (scale 0.75) never counted as grounded and could only jump off ladders.

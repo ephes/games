@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NexNex</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0d1e; overflow: hidden; }
+  body { display: grid; place-items: center; }
+  #nexnex { outline: none; image-rendering: pixelated; }
+  #wait {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    color: #78ffe8; font: 20px ui-monospace, monospace; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="nexnex" tabindex="0"></canvas>
+<div id="wait">NexNex ...</div>
+<script type="module">
+  // Browsers keep sound silent until the first key or click.
+  const contexts = [];
+  const Real = window.AudioContext;
+  window.AudioContext = class extends Real {
+    constructor(...args) { super(...args); contexts.push(this); }
+  };
+  for (const kind of ["keydown", "pointerdown"]) {
+    addEventListener(kind, () => contexts.forEach((c) => c.resume()), true);
+  }
+
+  const wait = document.getElementById("wait");
+  const { default: init } = await import("./nexnex.js");
+  try {
+    await init();
+    wait.remove();
+  } catch (error) {
+    // winit leaves the start function with a harmless exception.
+    if (String(error).includes("Using exceptions for control flow")) {
+      wait.remove();
+    } else {
+      wait.textContent = "NexNex needs a browser with WebGL 2.";
+      throw error;
+    }
+  }
+  document.getElementById("nexnex").focus();
+</script>
+</body>
+</html>
