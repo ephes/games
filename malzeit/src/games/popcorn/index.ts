@@ -370,6 +370,7 @@ function mount(root: HTMLElement, app: App): () => void {
     }
     if (!(e.code in SIDE)) return;
     e.preventDefault();
+    climb.aim = null;
     held.add(e.code);
   };
   const keyup = (e: KeyboardEvent): void => void held.delete(e.code);
@@ -386,9 +387,8 @@ function mount(root: HTMLElement, app: App): () => void {
     climb.aim = view.column((e.clientX - b.left) / b.width);
   };
   const lift = (e: PointerEvent): void => {
-    if (e.pointerId !== finger) return;
-    finger = -1;
-    climb.aim = null;
+    // It stays below the place touched last, so tapping is enough as well.
+    if (e.pointerId === finger) finger = -1;
   };
   canvas.addEventListener('pointerdown', point);
   canvas.addEventListener('pointermove', point);
