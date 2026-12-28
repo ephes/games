@@ -2,7 +2,7 @@ import { Audio } from './core/audio.ts';
 import { setLang, systemLang, tr, trMaybe } from './core/i18n.ts';
 import { Input } from './core/input.ts';
 import { unpackRoute } from './core/route.ts';
-import { load, record, store } from './core/save.ts';
+import { follow, load, record, store } from './core/save.ts';
 import { STAGES } from './levels/index.ts';
 import routes from './levels/routes.json';
 import { Renderer } from './render/renderer.ts';
@@ -40,6 +40,7 @@ class Game {
   private waiting = '';
   private intro = false;
   private best = false;
+  private saved = false;
   private shownWax = -1;
   private shownSparks = -1;
   private shownFlies = -1;
@@ -68,6 +69,9 @@ class Game {
       }
     });
     this.applySettings();
+    follow(this.save, () => {
+      if (this.mode === 'title') this.title();
+    });
     this.input.onPause = () => this.escape();
     this.input.onTouch = () => {
       if ($('game').classList.contains('touch')) return;
@@ -130,6 +134,7 @@ class Game {
     this.bank = STEP / 2;
     this.fade = 1;
     this.waiting = '';
+    this.saved = false;
     this.intro = false;
     this.setHint('');
   }
@@ -177,6 +182,9 @@ class Game {
     $('card').className = 'show';
   }
 
+  private isPaused(): boolean {
+    return this.mode === 'pause';
+  }
   private escape(): void {
     if (this.mode === 'play' && !this.world.won) {
       this.mode = 'pause';
@@ -205,6 +213,7 @@ class Game {
 
   /** Saved at once: the page may close before the ending is over. */
   private saveRun(): void {
+    this.saved = true;
     const w = this.world;
     const run = { ticks: w.wonAt, sparks: w.sparks, fireflies: w.fireflies };
     this.best = record(this.save, STAGES[this.index]!.id, run);
@@ -267,7 +276,10 @@ class Game {
       return;
     }
     this.input.flameOut = w.flame.state === 'fly' || w.flame.state === 'hover';
-    w.step(keys ?? this.input.read());
+    const now = keys ?? this.input.read();
+    // The pad's start button has just opened the pause menu.
+    if (this.isPaused()) return;
+    w.step(now);
     for (const e of w.events) this.audio.react(e);
     this.renderer.update(w.events);
     w.events = [];
@@ -323,7 +335,7 @@ class Game {
     if (!w.won) return;
     this.setHint('');
     const since = w.tick - w.wonAt;
-    if (since === 0) this.saveRun();
+    if (!this.saved) this.saveRun();
     $('touch').classList.add('rest');
     if (w.level.theme === 'lantern') {
       const all = STAGES.every(
@@ -386,28 +398,35 @@ class Game {
 
   /** Menus with a gamepad: move the focus and press buttons. */
   private menuPad(): void {
-    let k = 0;
+    const { screens } = this;
+    const acts = [
+      () => screens.move(1),
+      () => screens.move(-1),
+      () => screens.side(1),
+      () => screens.side(-1),
+      () => screens.press(),
+      () => screens.onBack?.()
+    ];
+    let now = 0;
     for (const p of navigator.getGamepads?.() ?? []) {
       if (!p?.connected) continue;
       const [x = 0, y = 0] = p.axes;
       const on = (i: number): boolean => p.buttons[i]?.pressed ?? false;
-      if (on(0)) k = 4;
-      else if (on(1) || on(9)) k = 5;
-      else if (y > 0.5 || on(13)) k = 2;
-      else if (y < -0.5 || on(12)) k = 3;
-      else if (x > 0.5 || on(15)) k = 6;
-      else if (x < -0.5 || on(14)) k = 7;
+      [
+        y > 0.5 || on(13),
+        y < -0.5 || on(12),
+        x > 0.5 || on(15),
+        x < -0.5 || on(14),
+        on(0),
+        on(1) || on(9)
+      ].forEach((v, i) => {
+        if (v) now |= 1 << i;
+      });
     }
-    // A button held since before the menu opened counts as already handled.
-    if (k !== this.padHeld && this.screens.open) {
-      if (k === 2) this.screens.move(1);
-      if (k === 3) this.screens.move(-1);
-      if (k === 6) this.screens.side(1);
-      if (k === 7) this.screens.side(-1);
-      if (k === 4) this.screens.press();
-      if (k === 5) this.screens.onBack?.();
-    }
-    this.padHeld = k;
+    // Buttons held since before the menu opened count as already handled.
+    const fresh = now & ~this.padHeld;
+    this.padHeld = now;
+    if (fresh && screens.open) acts[Math.log2(fresh & -fresh)]!();
   }
 
   /** For tools and tests in development builds. */

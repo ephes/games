@@ -55,6 +55,22 @@ it('the boss locks its arena until it is beaten', () => {
   expect(w.player.x).toBe(b.left);
 });
 
+it('no flame stays behind when the arena closes', () => {
+  // Thrown up just before the boss wakes, then leapt to from inside.
+  for (const wait of [0, 5, 20, 40]) {
+    const w = new World(stages.at(-1)!);
+    const b = w.boss!;
+    while (w.player.x < b.left - 60 + wait) w.step(KEY.right);
+    w.step(KEY.up | KEY.left | KEY.flame);
+    while (!b.active && w.tick < 900) w.step(KEY.right);
+    expect(b.fighting).toBe(true);
+    for (let i = 0; i < 40; i++) w.step(i % 9 ? 0 : KEY.flame);
+    for (let i = 0; i < 120 && w.flame.state !== 'held'; i++) w.step(0);
+    expect(w.player.leaping).toBe(false);
+    expect(w.player.x).toBeGreaterThanOrEqual(b.left);
+  }
+});
+
 it('in its last phase the boss slams twice and then rests longer', () => {
   const w = new World(stages.at(-1)!);
   const b = w.boss!;

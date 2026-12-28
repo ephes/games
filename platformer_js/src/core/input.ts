@@ -55,8 +55,8 @@ export class Input {
   /** Aim of a swipe on the flame button, for one tick. */
   private aim = 0;
   private padPause = false;
-  /** Pad buttons held since a menu closed do nothing until released. */
-  private padMuted = false;
+  /** Pad actions held since a menu closed do nothing until released. */
+  private padMuted = 0;
   private root: HTMLElement;
 
   constructor(root: HTMLElement) {
@@ -85,7 +85,8 @@ export class Input {
 
   reset(): void {
     this.held = this.tapped = this.stick = this.buttons = this.aim = 0;
-    this.padMuted = this.padPause = true;
+    this.padMuted = KEY.jump | KEY.flame;
+    this.padPause = true;
     for (const e of this.root.querySelectorAll('.down'))
       e.classList.remove('down');
   }
@@ -119,8 +120,8 @@ export class Input {
       if (on(1) || on(2) || on(5) || on(7)) k |= KEY.flame;
       if (on(9)) pause = true;
     }
-    if (!(k & (KEY.jump | KEY.flame))) this.padMuted = false;
-    if (this.padMuted) k &= ~(KEY.jump | KEY.flame);
+    this.padMuted &= k;
+    k &= ~this.padMuted;
     if (pause && !this.padPause) this.onPause();
     this.padPause = pause;
     return k;

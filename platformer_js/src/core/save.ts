@@ -72,6 +72,15 @@ export function parseSave(raw: string | null, base: SaveData): SaveData {
   return base;
 }
 
+/** Follows changes made in another tab, including erased progress. */
+export function follow(d: SaveData, then: () => void): void {
+  addEventListener('storage', e => {
+    if (e.key !== KEY && e.key !== null) return;
+    d.stages = parseSave(e.newValue, fresh()).stages;
+    then();
+  });
+}
+
 export function load(): SaveData {
   let raw: string | null = null;
   try {

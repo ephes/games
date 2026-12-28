@@ -352,10 +352,19 @@ export class World {
     const b = this.boss;
     if (!b?.fighting) return;
     const p = this.player;
+    const f = this.flame;
     const x = Math.max(b.left, Math.min(b.right - p.w, p.x));
-    if (x === p.x) return;
-    p.x = x;
-    if (!p.leaping) p.vx = 0;
+    if (x !== p.x) {
+      p.x = x;
+      if (p.leaping) p.leapStuck = 99;
+      else p.vx = 0;
+    }
+    // A flame left outside when the arena closes comes back by itself.
+    const out = f.x < b.left + 4 || f.x > b.right - 4;
+    if (out && !p.leaping && (f.state === 'fly' || f.state === 'hover')) {
+      f.state = 'return';
+      this.emit('return', f.x, f.y);
+    }
   }
 
   private blocksFlame(x: number, y: number): boolean {

@@ -508,9 +508,12 @@ function drawPickup(g: Ctx, e: Pickup, t: number): void {
       g.fill();
       ellipse(g, x - 3, y + 1.4, 1.2, 2.4);
       ellipse(g, x + 2.6, y + 1, 1.2, 1.8);
-      g.fillStyle = '#ff8a7a';
-      g.fillRect(x - 0.8, y - 3.6, 1.6, 4);
-      g.fillRect(x - 2, y - 2.4, 4, 1.6);
+      g.fillStyle = '#ff8a4a';
+      g.beginPath();
+      g.moveTo(x, y + 2.2);
+      g.bezierCurveTo(x - 5, y - 1.4, x - 2.4, y - 4.6, x, y - 2);
+      g.bezierCurveTo(x + 2.4, y - 4.6, x + 5, y - 1.4, x, y + 2.2);
+      g.fill();
       break;
   }
 }

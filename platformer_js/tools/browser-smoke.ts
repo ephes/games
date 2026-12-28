@@ -13,14 +13,13 @@ const server = await createServer({
 await server.listen();
 const url = server.resolvedUrls!.local[0]!;
 const browser = await chromium.launch();
-// One context, so that all pages share the saved progress.
-const context = await browser.newContext({
-  viewport: { width: 640, height: 360 }
-});
 const problems: string[] = [];
 
 async function open(name: string): Promise<Page> {
-  const page = await context.newPage();
+  // A context of its own, so that every stage starts without a save.
+  const page = await browser.newPage({
+    viewport: { width: 640, height: 360 }
+  });
   page.on('pageerror', e => problems.push(`${name}: ${e.message}`));
   page.on('console', m => {
     if (m.type() === 'error') problems.push(`${name}: ${m.text()}`);
@@ -73,19 +72,13 @@ try {
       })()`);
       console.log(`${id}: ${String(result)}`);
       if (result !== 'done true') problems.push(`${id}: ended with ${result}`);
+      await page.reload();
+      await page.waitForFunction('window.game');
+      if ((await page.getByRole('button').count()) < 3)
+        problems.push(`${id}: the progress is not offered after a reload`);
       await page.close();
     })
   );
-
-  await first.reload();
-  await first.waitForFunction('window.game');
-  const saved: string[] = await first.evaluate(
-    `Object.keys(JSON.parse(localStorage.lampenfieber).stages)`
-  );
-  for (const id of ids)
-    if (!saved.includes(id)) problems.push(`${id}: missing in the save`);
-  if ((await first.getByRole('button').count()) < 3)
-    problems.push('Title: the saved progress is not offered after a reload');
 } finally {
   await browser.close();
   await server.close();
