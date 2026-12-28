@@ -183,7 +183,7 @@ export class Run {
       boost: false
     };
     this.taskAt = this.stretch(
-      z + this.pace * 1.9,
+      z + this.pace * 1.4,
       Math.min(4, 2 + Math.floor(this.solved / 8))
     );
     this.events.push({ is: 'task', gate: this.gate });

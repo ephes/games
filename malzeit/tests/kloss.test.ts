@@ -82,7 +82,9 @@ describe('Rolle, Kloß!', () => {
         const events = play(run, () => true, 60 * 240);
         const hits = events.filter(e => e.is === 'hit');
         expect(hits, `${mode} ${seed}`).toEqual([]);
-        expect(run.solved).toBeGreaterThan(15);
+        // Tasks in four minutes without ever using full speed: the relaxed
+        // mode gives eleven seconds for a new task, so about four a minute, the quick one about five.
+        expect(run.solved).toBeGreaterThanOrEqual(mode === 'flott' ? 18 : 14);
       }
   });
 
