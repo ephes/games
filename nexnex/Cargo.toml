@@ -1,22 +1,52 @@
 [package]
 name = "nexnex"
-version = "0.1.0"
-edition = "2021"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.97.1"
+description = "A small platformer about trading places with light"
+license = "MIT"
+default-run = "nexnex"
 
 [dependencies]
-bevy = { version = "0.18.1", default-features = false, features = [
-    "bevy_sprite",
+bevy = { version = "0.20.1", default-features = false, features = [
+    "2d_bevy_render",
+    "async_executor",
+    "bevy_asset",
+    "bevy_audio",
+    "bevy_gilrs",
+    "bevy_log",
+    "bevy_state",
+    "bevy_ui",
+    "bevy_ui_render",
     "bevy_winit",
-    "bevy_core_pipeline",
-    "png",
+    "mp3",
+    "multi_threaded",
+    "std",
+    "vorbis",
+    "wav",
+    "webgl2",
+    "x11",
 ] }
-bevy_ecs_ldtk = "0.14.0"
-bevy_rapier2d = "0.33.0"
-
-[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
-# Parry 0.25 has no release containing the partial-root removal fix (#409).
-# Keep the Bevy/Rapier API versions and backport that fix until upgrading them.
-[patch.crates-io]
-parry2d = { path = "vendor/parry2d" }
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = { version = "0.3", features = ["Navigator", "Storage", "Window"] }
+
+[lints.clippy]
+# Systems take what they need as arguments.
+too_many_arguments = "allow"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+# Small and still fast: used for the browser build.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
