@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Touch controls with a floating stick and swipe to aim, for landscape and
   portrait; gamepad support; German and English.
 
+### Security
+
+- Update Vite past GHSA-p4f5-76q4-ffq7, which allowed remote code execution
+  through a dev server opened to the network.
+
 ### Removed
 
 - The previous two levels, sprites and engine. The unreleased entries below
