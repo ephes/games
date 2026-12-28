@@ -47,13 +47,13 @@ short exam (the four-step structure often used for Mario levels).
 | --- | ------------- | --------------------------------- | ----------------------------------- |
 | 1   | Dusk Meadow   | run, jump, lamps, throw and leap  | leap across gaps too wide to jump   |
 | 2   | Whisper Woods | snufflers, glimmer, caps as jumps | your own light holds up the floor   |
-| 3   | Ink Caves     | shadow blocks, moths, fire lilies | light opens one way, closes another |
+| 3   | Ink Caves     | ink stones, moths, fire lilies    | light opens one way, closes another |
 | 4   | Storm Cliffs  | wind, moving platforms, shades    | wind carries the flame              |
 | 5   | Lighthouse    | braziers and gates, vertical      | everything combined                 |
 | 6   | The Lantern   | the Snuffer, three phases         | its own bell is its weak spot       |
 
-Optional: sparks mark good routes, and three fireflies per stage hide off the
-main path.
+Optional: sparks mark good routes, and fourteen fireflies hide off the main
+path.
 
 ## Feel
 
@@ -87,7 +87,7 @@ music is a music box that gains voices when things get tense.
   terrain as an IntGrid and place entities; the game draws the tiles itself, so
   no auto-layer rules are needed.
 - **Beatable by proof**: a solver plays the real simulation and stores its key
-  presses. The tests replay them, so a level change that breaks the route fails
+  presses, for every stage and every firefly. The tests replay them, so a level change that breaks the route fails
   the test run.
 
 ## Sources

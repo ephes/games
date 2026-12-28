@@ -323,8 +323,8 @@ export class Screens {
         range('sound'),
         toggle('shake'),
         toggle('flashes'),
-        toggle('assist'),
         el('div', 'row', tr('language'), lang),
+        toggle('assist'),
         el('p', 'small', tr('assistNote'))
       ),
       el(

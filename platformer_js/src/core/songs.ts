@@ -31,7 +31,7 @@ const WALTZ = line(`
   F#5 -  -  A5 -  F#5 | E5 -  -  -  .  .  | D5 -  -  F#5 -  D5 | B4 -  -  -  -  .
   D5  -  -  E5 -  F#5 | A5 -  -  F#5 -  - | E5 -  -  D5  -  E5 | F#5 - -  -  -  .
   F#5 -  -  A5 -  B5  | A5 -  -  E5  -  . | D5 -  -  F#5 -  A5 | G5 -  -  -  -  .
-  B5  -  -  A5 -  G5  | F#5 - -  D5  -  - | E5 -  -  F#5 -  E5 | D5 -  -  -  -  .
+  B5  -  -  A5 -  G5  | E5  - -  C#5 -  - | E5 -  -  F#5 -  E5 | D5 -  -  -  -  .
 `);
 
 export const SONGS: Record<Theme | 'title' | 'boss' | 'end', Song> = {

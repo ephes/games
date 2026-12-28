@@ -56,27 +56,29 @@ class Heap {
 }
 
 const { left: L, right: R, up: U, down: D, jump: J, flame: F } = KEY;
+/** Nothing shorter than a fifth of a second, so that people can do it too. */
 const MOVES: [number, number][] = [
-  [R, 6],
-  [R, 16],
-  [R | J, 6],
-  [R | J, 16],
-  [L, 6],
-  [L, 16],
-  [L | J, 6],
-  [L | J, 16],
-  [0, 6],
-  [0, 20],
+  [R, 12],
+  [R, 24],
+  [R | J, 12],
+  [R | J, 24],
+  [L, 12],
+  [L, 24],
+  [L | J, 12],
+  [L | J, 24],
+  [0, 12],
+  [0, 30],
   [J, 12],
-  [F, 1],
-  [F | R, 1],
-  [F | L, 1],
-  [F | U, 1],
-  [F | U | R, 1],
-  [F | U | L, 1],
-  [F | D, 1],
-  [F | D | R, 1],
-  [F | D | L, 1]
+  [J, 24],
+  [F, 12],
+  [F | R, 12],
+  [F | L, 12],
+  [F | U, 12],
+  [F | U | R, 12],
+  [F | U | L, 12],
+  [F | D, 12],
+  [F | D | R, 12],
+  [F | D | L, 12]
 ];
 
 /** Steps to the goal per tile through everything that can be passed. */
@@ -204,7 +206,6 @@ export function search(
         }
         if (w.outTimer > 0) break;
       }
-      // Let a throw or leap play out: nothing else can happen meanwhile.
       const child: Node = {
         w,
         parent: n,

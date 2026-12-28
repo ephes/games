@@ -107,6 +107,22 @@ const TEXT = {
     de: 'Zu weit zum Springen. Wirf deine Flamme, dann drück noch einmal.',
     en: 'Too far to jump. Throw your flame, then press again.'
   },
+  'touch.move': {
+    de: 'Links lenkst du. Der Pfeil rechts springt.',
+    en: 'Steer on the left. The arrow on the right jumps.'
+  },
+  'touch.throw': {
+    de: 'Zu weit zum Springen. Tipp auf die Flamme, dann gleich noch einmal.',
+    en: 'Too far to jump. Tap the flame, then tap it again.'
+  },
+  'touch.up': {
+    de: 'Wisch auf der Flamme nach oben: Dorthin fliegt sie.',
+    en: 'Swipe up on the flame button to throw it that way.'
+  },
+  'touch.up2': {
+    de: 'Schräg wischen geht auch.',
+    en: 'You can swipe diagonally, too.'
+  },
   'hint.stairs': {
     de: 'Im Sprung geworfen kommst du noch weiter.',
     en: 'Throw while jumping to get even further.'
@@ -187,4 +203,3 @@ export function tr(key: TextKey): string {
 export function trMaybe(key: string): string {
   return key in TEXT ? TEXT[key as TextKey][lang] : '';
 }
-export const hasText = (key: string): boolean => key in TEXT;

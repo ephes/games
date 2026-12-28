@@ -277,6 +277,13 @@ button {
   border-radius: 0 60% 55% 60%;
   transform: translateY(4px) rotate(45deg);
 }
+/* Thumbs cover the lower edge, so hints move up. */
+@media (orientation: landscape) {
+  .touch #hint {
+    bottom: auto;
+    top: calc(var(--top) + 50px);
+  }
+}
 @media (orientation: portrait) {
   #game.touch #view {
     flex: 1;

@@ -1,5 +1,5 @@
 import { Audio } from './core/audio.ts';
-import { hasText, setLang, systemLang, tr, trMaybe } from './core/i18n.ts';
+import { setLang, systemLang, tr, trMaybe } from './core/i18n.ts';
 import { Input } from './core/input.ts';
 import { unpackRoute } from './core/route.ts';
 import { load, record, store } from './core/save.ts';
@@ -12,6 +12,8 @@ import { flies, Screens, total } from './ui/screens.ts';
 const $ = <T extends HTMLElement>(id: string): T =>
   document.getElementById(id) as T;
 const STEP = 1000 / 60;
+/** Ticks the name of a stage stays on screen. */
+const CARD = 170;
 
 type Mode = 'title' | 'play' | 'pause' | 'done' | 'ending';
 
@@ -117,8 +119,7 @@ class Game {
     this.mode = 'title';
     this.input.enabled = false;
     this.load(0);
-    const route = (routes as Record<string, string>)[STAGES[0]!.id];
-    this.demo = route ? unpackRoute(route) : [];
+    this.demo = unpackRoute(routes.Dusk.route);
     this.demoAt = 0;
     $('hud').hidden = true;
     $('touch').hidden = true;
@@ -155,6 +156,8 @@ class Game {
   private escape(): void {
     if (this.mode === 'play' && !this.world.won) {
       this.mode = 'pause';
+      this.clock = Math.max(this.clock, CARD);
+      $('card').className = '';
       this.input.enabled = false;
       this.input.reset();
       this.audio.mood(true, 0);
@@ -274,7 +277,7 @@ class Game {
 
   private playing(): void {
     const w = this.world;
-    if (this.clock === 190) $('card').className = '';
+    if (this.clock === CARD) $('card').className = '';
     this.showHud();
     const h = w.entities.find(
       e =>
@@ -285,7 +288,7 @@ class Game {
         w.player.cy < e.y + e.h + 24
     );
     const key = h ? String(h.data!.props['key']) : '';
-    if (key) {
+    if (key && this.clock > CARD) {
       this.setHint(key);
       this.hintOff = 100;
     } else if (this.hintOff > 0 && --this.hintOff === 0) this.setHint('');
@@ -314,7 +317,9 @@ class Game {
   private setHint(key: string): void {
     if (key === this.hintKey) return;
     this.hintKey = key;
-    const text = key && hasText(`hint.${key}`) ? trMaybe(`hint.${key}`) : '';
+    const touch = $('game').classList.contains('touch');
+    const text =
+      (touch && trMaybe(`touch.${key}`)) || (key && trMaybe(`hint.${key}`));
     if (text) $('hint').textContent = text;
     $('hint').classList.toggle('show', !!text);
   }

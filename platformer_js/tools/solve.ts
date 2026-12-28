@@ -30,10 +30,18 @@ const stages = readProject(
 );
 const file = join(root, 'src/levels/routes.json');
 
-function solve(l: LevelData, log: (s: string) => void): string | null {
+/** The way through, and for every firefly a way that collects it. */
+interface Solution {
+  route: string;
+  fireflies: string[];
+}
+
+function solve(l: LevelData, log: (s: string) => void): Solution | null {
   let w = new World(l);
   w.silent = true;
   const keys: number[] = [];
+  /** States at which the player stands safely, for the detours. */
+  const stops = [{ w, at: 0 }];
   const left = goals(l);
   while (left.length) {
     // A brazier behind the next lamp may already burn.
@@ -74,6 +82,7 @@ function solve(l: LevelData, log: (s: string) => void): string | null {
       `${g.name} ${g.x},${g.y}: ${leg.keys.length} ticks, ${leg.explored} nodes, ${Date.now() - t} ms, wax ${leg.world.player.wax}`
     );
     w = leg.world;
+    stops.push({ w, at: keys.length });
   }
   // Prove it on a fresh world.
   const check = new World(l);
@@ -82,12 +91,48 @@ function solve(l: LevelData, log: (s: string) => void): string | null {
   log(
     `SOLVED in ${(keys.length / 60).toFixed(1)} s, went out ${check.outs} times`
   );
-  return packRoute(keys);
+  const fireflies: string[] = [];
+  for (const e of l.entities.filter(e => e.type === 'Firefly')) {
+    const bit = 1 << Number(e.props['index']);
+    const x = Math.floor((e.x + e.w / 2) / 16);
+    const y = Math.floor((e.y + e.h / 2) / 16);
+    const from = stops
+      .filter(s => !s.w.won)
+      .map(s => {
+        const d = distances(l, x, y, closedGates(s.w));
+        const p = s.w.player;
+        return {
+          ...s,
+          d,
+          far: d[Math.floor(p.cy / 16) * l.w + Math.floor(p.cx / 16)]!
+        };
+      })
+      .sort((a, b) => a.far - b.far);
+    let found = false;
+    for (const s of from.slice(0, 3)) {
+      const leg = search(
+        s.w,
+        s.d,
+        v => !!(v.fireflies & bit) && v.player.grounded,
+        20000
+      );
+      if (!leg) continue;
+      log(
+        `firefly at ${x},${y}: ${leg.keys.length} ticks, ${leg.explored} nodes, wax ${leg.world.player.wax}`
+      );
+      fireflies.push(packRoute([...keys.slice(0, s.at), ...leg.keys]));
+      found = true;
+      break;
+    }
+    if (!found)
+      return log(`FAILED (closest ${stuckAt}): firefly ${x},${y}`), null;
+  }
+  return { route: packRoute(keys), fireflies };
 }
 
 if (isMainThread) {
   const only = process.argv.slice(2);
-  const routes: Record<string, string> = existsSync(file)
+  const routes: Record<string, Solution> = existsSync(file)
     ? JSON.parse(readFileSync(file, 'utf8'))
     : {};
   for (const id of Object.keys(routes))
@@ -100,14 +145,17 @@ if (isMainThread) {
           const worker = new Worker(new URL(import.meta.url), {
             workerData: s.id
           });
-          worker.on('message', (m: { log?: string; route?: string | null }) => {
-            if (m.log) console.log(`${s.id}: ${m.log}`);
-            if (m.route) routes[s.id] = m.route;
-            if (m.route === null) {
-              delete routes[s.id];
-              process.exitCode = 1;
+          worker.on(
+            'message',
+            (m: { log?: string; route?: Solution | null }) => {
+              if (m.log) console.log(`${s.id}: ${m.log}`);
+              if (m.route) routes[s.id] = m.route;
+              if (m.route === null) {
+                delete routes[s.id];
+                process.exitCode = 1;
+              }
             }
-          });
+          );
           worker.on('error', e => {
             console.error(s.id, e);
             process.exitCode = 1;

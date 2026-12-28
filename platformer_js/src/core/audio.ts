@@ -106,7 +106,7 @@ export class Audio {
     this.music = music;
     this.sound = sound;
     if (!this.ctx) return;
-    this.musicBus.gain.value = music ** 1.6 * 0.62;
+    this.musicBus.gain.value = music ** 1.6 * 0.95;
     this.soundBus.gain.value = sound ** 1.6 * 0.9;
   }
 
