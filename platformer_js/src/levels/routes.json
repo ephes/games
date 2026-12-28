@@ -32,14 +32,14 @@
   "Tower": {
     "route": "i*c.10*c.0*1.w*c.2*k.i*o.2*c.12*c.0*1.w*c.2*o.1*c.2*20.i*c.x*c.i*10.1*1.h*o.0*1.g*o.0*c.h*10.2*1.i*c.14*c.0*g.h*o.11*c.0*1.w*c.h*o.1*o.h*o.w*c.0*1.w*c.h*o.2*1.i*o.10*c.8*1.14*b.g*c.10*c.0*1.w*c.2*10.i*o.y*c.0*1.w*c.i*c.1*c.i*10.0*1.g*c.12*c.0*1.w*c.1*o.i*o.2*9.h*o.x*c.0*1.w*c.h*o.0*1.g*c.x*c.0*1.w*c.g*o.1*1.h*10.10*c.0*1.w*c.1*t.i*o.y*c.0*1.w*c.i*c.1*c.i*o.12*c.0*1.w*c.2*c.1*c.i*o.12*c.0*1.w*c.g*o.1*1.h*o.2*a.11*b.h*o.w*c.g*c.2*c.h*o.1*2a.w*b",
     "fireflies": [
-      "i*c.10*c.0*1.w*c.2*k.i*o.2*c.12*c.0*1.w*c.2*o.1*c.2*20.i*c.x*c.i*10.1*1.h*o.0*1.g*o.0*c.h*10.2*1.i*c.14*c.0*g.h*o.11*c.0*1.w*c.h*o.1*o.h*o.w*c.0*1.w*c.h*o.2*1.i*o.10*c.8*1.14*b.g*c.10*c.0*1.w*c.2*10.i*o.y*c.0*1.w*c.i*c.1*c.i*10.0*1.g*c.12*c.0*1.w*c.1*o.i*o.2*9.h*o.x*c.0*1.w*c.h*o.0*1.g*c.x*c.0*1.w*c.g*o.1*1.h*10.10*c.0*1.w*c.1*t.h*c.10*c.0*1.w*c.i*c.1*1.h*c.10*c.g*o.2*i",
+      "i*c.10*c.0*1.w*c.2*k.i*o.2*c.12*c.0*1.w*c.2*o.1*c.2*20.i*c.x*c.i*10.1*1.h*o.0*1.g*o.0*c.h*10.2*1.i*c.14*c.0*g.h*o.11*c.0*1.w*c.h*o.1*o.h*o.w*c.0*1.w*c.h*o.2*1.i*o.10*c.8*1.14*b.g*c.10*c.0*1.w*c.2*10.i*o.y*c.0*1.w*c.i*c.1*c.i*10.0*1.g*c.12*c.0*1.w*c.1*o.i*o.2*9.h*o.x*c.0*1.w*c.h*o.0*1.g*c.x*c.0*1.w*c.g*o.1*1.h*10.10*c.0*1.w*c.1*t.h*c.10*c.0*1.w*c.i*c.1*1.h*c.14*c.g*o.2*i",
       "i*c.10*c.0*1.w*c.2*k.i*o.2*c.12*c.0*1.w*c.2*o.1*c.2*20.i*c.x*c.i*10.1*1.h*o.0*1.g*o.0*c.h*10.2*1.i*c.14*c.0*g.h*o.11*c.0*1.w*c.h*o.1*o.h*o.w*c.0*1.w*c.h*o.2*1.i*o.10*c.8*1.14*b.g*c.10*c.0*1.w*c.2*10.i*o.y*c.0*1.w*c.i*c.1*c.i*10.0*1.g*c.12*c.0*1.w*c.1*o.i*o.2*9.h*o.x*c.0*1.w*c.g*o.2*1.i*o.2*n",
       "i*c.10*c.0*1.w*c.2*k.i*o.2*c.12*c.0*1.w*c.2*o.1*c.2*20.i*c.x*c.i*10.1*1.h*o.0*1.g*o.0*c.h*10.2*1.i*c.14*c.0*g.h*o.11*c.0*1.w*c.h*o.1*o.h*o.w*c.0*1.w*c.h*o.2*1.i*o.10*c.8*1.14*b.h*o.0*1.g*o.2*1.i*c.10*c.0*1.w*c.0*u.2*3",
       "i*c.10*c.0*1.w*c.2*k.i*o.2*c.12*c.0*1.w*c.2*o.1*c.2*20.i*c.x*c.i*10.1*1.h*o.0*1.g*o.0*c.h*10.2*1.i*c.14*c.0*g.h*c.10*c.0*1.w*c.0*c.h*c.16*c.g*o.2*i"
     ]
   },
   "Lantern": {
-    "route": "w*8.2*o.w*c.2*2b.16*c.g*o.0*u.2*o.16*c.g*c.16*c.h*c.y*c.2*o.10*c.11*o.12*c.11*c.h*c.16*c.i*c.15*c.2*o.14*c.0*u.g*c.12*c.10*c.1*o.14*c.15*c.2*o.0*c.11*c.0*c.2*o.14*c.g*o.0*u.12*c.h*o.12*c.g*o.0*u.x*c.i*o.h*c.g*c.i*1c.11*c.w*c.0*u.h*1c.14*c.g*o.i*o.g*o.1*c.15*c.i*c.2*o.12*c.0*c.h*o.w*c.16*c.h*c.i*o.g*o.0*c.i*o.g*o.1*c.15*c.h*c.x*c.i*c.1*1c.x*o.16*c.12*c.1*c.i*c.15*o.g*o.i*c.h*o.y*c.i*c.1*1c.h*c.g*c.11*c.2*o.h*c.1*o.y*c.2*o.1*o.16*c.2*w",
+    "route": "w*8.2*o.w*c.2*2b.16*c.g*o.0*u.2*o.16*c.g*c.16*c.h*c.y*c.2*o.10*c.11*o.12*c.11*c.h*c.16*c.i*c.15*c.2*o.14*c.0*u.g*c.12*c.10*c.1*o.14*c.15*c.2*o.0*c.11*c.0*c.2*o.14*c.g*o.0*u.12*c.h*o.12*c.g*o.0*u.x*c.i*o.h*c.g*c.i*1c.11*c.w*c.0*u.h*1c.14*c.g*1c.i*c.2*10.h*o.g*o.i*o.h*c.y*c.2*o.15*c.10*c.15*c.1*c.y*c.h*o.w*c.12*c.w*o.10*c.2*c.h*c.11*c.0*c.10*c.g*c.0*u.i*1c.x*c.i*10.2*c.12*c.g*c.i*o.1*c.11*c.16*c.x*c.i*o.16*c.g*c.2*1c.w*b",
     "fireflies": []
   }
 }

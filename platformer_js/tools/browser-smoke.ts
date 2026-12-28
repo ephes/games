@@ -79,6 +79,11 @@ try {
 
   await first.reload();
   await first.waitForFunction('window.game');
+  const saved: string[] = await first.evaluate(
+    `Object.keys(JSON.parse(localStorage.lampenfieber).stages)`
+  );
+  for (const id of ids)
+    if (!saved.includes(id)) problems.push(`${id}: missing in the save`);
   if ((await first.getByRole('button').count()) < 3)
     problems.push('Title: the saved progress is not offered after a reload');
 } finally {

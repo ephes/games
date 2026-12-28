@@ -131,6 +131,21 @@ describe('the flame', () => {
     expect(w.flame.state).toBe('fly');
   });
 
+  it('leaps the right way even when the flame hangs close by', () => {
+    const w = run(new World(level(['#.....', '#P....', '######'])), 0, 5);
+    w.step(right | flame);
+    until(w, 0, () => w.flame.state === 'hover');
+    w.step(flame);
+    until(w, 0, () => w.flame.state === 'held');
+    until(w, left, () => w.player.x < 17);
+    run(w, 0, 5);
+    w.step(left | flame);
+    until(w, 0, () => w.flame.state === 'hover');
+    w.step(flame);
+    run(w, 0, 2);
+    expect(w.player.vx).toBeLessThanOrEqual(0);
+  });
+
   it('stops at walls', () => {
     const w = run(new World(level(['.....#', '.P...#', '######'])), 0, 5);
     w.step(right | flame);
@@ -240,6 +255,20 @@ describe('lamps, gates and going out', () => {
     expect(Math.abs(w.player.cx - lamp.cx)).toBeLessThan(2);
     expect(w.player.wax).toBe(3);
     expect((w.entities.find(e => e.type === 'Lamp') as Light).lit).toBe(true);
+  });
+
+  it('puts Docht back beside thorns, never into them', () => {
+    const w = new World(
+      level([
+        '..............',
+        'P.............',
+        '######^^######',
+        '%%%%%%%%%%%%%%'
+      ])
+    );
+    until(w, right, () => w.hits === 1);
+    run(w, 0, 200);
+    expect(w.hits).toBe(1);
   });
 
   it('opens a gate once all its braziers burn', () => {

@@ -1,6 +1,12 @@
 import { expect, it } from 'vitest';
 import { dragKeys } from '../src/core/input.ts';
-import { parseSave, record, type SaveData } from '../src/core/save.ts';
+import {
+  mergeProgress,
+  parseSave,
+  record,
+  type SaveData
+} from '../src/core/save.ts';
+import { clock } from '../src/ui/screens.ts';
 import { KEY } from '../src/sim/types.ts';
 
 const base = (): SaveData => ({
@@ -51,6 +57,27 @@ it('merges runs: best time, most sparks, all fireflies', () => {
     sparks: 9,
     fireflies: 5
   });
+});
+
+it('keeps what another tab has saved', () => {
+  const mine = base();
+  record(mine, 'Dusk', { ticks: 900, sparks: 2, fireflies: 1 });
+  const other = base();
+  record(other, 'Dusk', { ticks: 950, sparks: 6, fireflies: 2 });
+  record(other, 'Woods', { ticks: 700, sparks: 1, fireflies: 0 });
+  mergeProgress(mine, other);
+  expect(mine.stages['Dusk']).toEqual({
+    done: true,
+    best: 900,
+    sparks: 6,
+    fireflies: 3
+  });
+  expect(mine.stages['Woods']?.best).toBe(700);
+});
+
+it('never shows sixty seconds', () => {
+  expect(clock(3599)).toBe('1:00.0');
+  expect(clock(90)).toBe('0:01.5');
 });
 
 it('turns drags into eight directions with a dead zone', () => {

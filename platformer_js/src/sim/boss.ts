@@ -26,8 +26,11 @@ export class Boss extends Entity {
   hp = BOSS_HP;
   vy = 0;
   vx = 0;
-  /** Slams left before it rests, more in the last phase. */
+  /** Quick slams to come before it rests; only in the last phase. */
   combo = 0;
+  /** The last slam was a quick one, so the next follows at once. */
+  quick = false;
+  wokeAt = 0;
   floor: number;
   top: number;
   left: number;
@@ -50,6 +53,11 @@ export class Boss extends Entity {
     return this.state !== 'sleep' && this.state !== 'dead';
   }
 
+  /** The arena is closed. */
+  get fighting(): boolean {
+    return this.active && this.state !== 'dying';
+  }
+
   private go(state: BossState, timer: number): void {
     this.state = state;
     this.timer = timer;
@@ -62,6 +70,7 @@ export class Boss extends Entity {
       case 'sleep':
         if (p.cx > this.left + 24 && p.y > this.top && w.outTimer === 0) {
           this.go('wake', 110);
+          this.wokeAt = w.tick;
           w.emit('bossWake', this.cx, this.cy);
         }
         break;
@@ -77,8 +86,8 @@ export class Boss extends Entity {
           Math.min(this.right - this.w, this.x + this.vx)
         );
         this.y += (this.top + Math.sin(w.tick / 24) * 5 - this.y) * 0.06;
-        if (this.timer === 0 && (Math.abs(dx) < 26 || this.combo > 0)) {
-          this.go('warn', this.combo > 0 ? 22 : 34);
+        if (this.timer === 0 && (Math.abs(dx) < 26 || this.quick)) {
+          this.go('warn', this.quick || this.combo > 0 ? 22 : 34);
           w.emit('bossWarn', this.cx, this.y + this.h);
         }
         break;
@@ -108,7 +117,8 @@ export class Boss extends Entity {
             w.spawn(new Wave(this.x, this.floor, -v));
             w.spawn(new Wave(this.x + this.w, this.floor, v));
           }
-          if (this.combo > 0) {
+          this.quick = this.combo > 0;
+          if (this.quick) {
             this.combo--;
             this.go('stuck', 26);
           } else this.go('stuck', this.phase === 3 ? 105 : 125);
@@ -118,15 +128,15 @@ export class Boss extends Entity {
       case 'stuck':
         if (p.leaping && overlaps(this, p)) this.strike(w);
         else if (this.timer === 0) {
-          const again = this.combo > 0;
-          this.go('hunt', again ? 34 : 70);
-          if (!again) this.combo = this.phase === 3 ? 1 : 0;
+          this.go('hunt', this.quick ? 34 : 70);
+          if (!this.quick) this.combo = this.phase === 3 ? 1 : 0;
         }
         break;
       case 'reel':
         this.y += (this.top - this.y) * 0.05;
         if (this.timer === 0) {
           this.combo = this.phase === 3 ? 1 : 0;
+          this.quick = false;
           this.go('hunt', 50);
         }
         break;

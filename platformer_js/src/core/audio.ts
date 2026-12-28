@@ -36,6 +36,7 @@ export class Audio {
   private filter!: BiquadFilterNode;
   private tenseBus!: GainNode;
   private echo!: GainNode;
+  private songEcho!: GainNode;
   private noise!: AudioBuffer;
   private song: Song | null = null;
   private wanted: Song | null = null;
@@ -82,12 +83,18 @@ export class Audio {
       for (let i = 0; i < len; i++)
         d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3.2;
     }
-    const verb = c.createConvolver();
-    verb.buffer = ir;
-    this.echo = c.createGain();
-    this.echo.gain.value = 0.32;
-    this.echo.connect(verb);
-    verb.connect(out);
+    const reverb = (to: AudioNode): GainNode => {
+      const verb = c.createConvolver();
+      verb.buffer = ir;
+      const send = c.createGain();
+      send.gain.value = 0.32;
+      send.connect(verb);
+      verb.connect(to);
+      return send;
+    };
+    this.echo = reverb(this.soundBus);
+    // Before the filter and the volume, so that both also change the echo.
+    this.songEcho = reverb(this.filter);
 
     this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
     const n = this.noise.getChannelData(0);
@@ -270,7 +277,7 @@ export class Audio {
       const send = c.createGain();
       send.gain.value = v === 'pad' ? 0.35 : 0.6;
       g.connect(send);
-      send.connect(this.echo);
+      send.connect(this.songEcho);
       setTimeout(
         () => send.disconnect(),
         (t - c.currentTime + end + 0.6) * 1000
@@ -359,7 +366,7 @@ export class Audio {
     g.connect(this.soundBus);
     if (wet) {
       const s = c.createGain();
-      s.gain.value = wet * this.sound;
+      s.gain.value = wet;
       g.connect(s);
       s.connect(this.echo);
     }
@@ -398,8 +405,9 @@ export class Audio {
     if (this.ctx) this.tone('sine', 660, 880, 0.08, 0.16, 0, 0.3);
   }
 
-  /** `tick` spaces out footsteps; `x` is ignored for now. */
+  /** `tick` spaces out the footsteps; it starts over with each stage. */
   steps(running: boolean, tick: number): void {
+    if (tick < this.lastStep) this.lastStep = 0;
     if (!this.ctx || !running || tick - this.lastStep < 14) return;
     this.lastStep = tick;
     this.air(520 + Math.random() * 260, 0.6, 0.05, 0.09);

@@ -12,6 +12,7 @@ import type {
   Snuffler,
   Wave
 } from '../sim/entities.ts';
+import type { Rect } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 import { capShape, star } from './particles.ts';
 import { clamp, type Ctx, drawGlow, ellipse, lerp } from './util.ts';
@@ -385,7 +386,21 @@ function drawBrazier(g: Ctx, e: Light, t: number): void {
 }
 
 function drawGate(g: Ctx, e: Gate, t: number): void {
-  const k = e.open ? clamp((t - e.openAt) / 40, 0, 1) : 0;
+  bars(g, e, e.open ? clamp((t - e.openAt) / 40, 0, 1) : 0);
+}
+
+/** Drops behind the player when the boss wakes and rises when it falls. */
+export function drawArenaGate(g: Ctx, b: Boss, w: World): void {
+  let y = b.floor - TILE;
+  while (y > 0 && !w.firmAt(b.left - 8, y - 8)) y -= TILE;
+  const k = b.fighting
+    ? 1 - clamp((w.tick - b.wokeAt) / 24, 0, 1)
+    : clamp(1 - b.timer / 110, 0, 1);
+  bars(g, { x: b.left - 14, y, w: 12, h: b.floor - y }, k);
+}
+
+/** A portcullis; `k` runs from 0 (closed) to 1 (open). */
+function bars(g: Ctx, e: Rect, k: number): void {
   if (k === 1) return;
   g.save();
   g.beginPath();
@@ -393,9 +408,9 @@ function drawGate(g: Ctx, e: Gate, t: number): void {
   g.clip();
   g.translate(0, -e.h * k * k);
   g.fillStyle = '#4c4a6e';
-  const bars = Math.max(2, Math.round(e.w / 6));
-  for (let i = 0; i < bars; i++) {
-    const bx = e.x + ((i + 0.5) / bars) * e.w - 1.5;
+  const n = Math.max(2, Math.round(e.w / 6));
+  for (let i = 0; i < n; i++) {
+    const bx = e.x + ((i + 0.5) / n) * e.w - 1.5;
     g.fillRect(bx, e.y, 3, e.h - 3);
     g.beginPath();
     g.moveTo(bx - 0.6, e.y + e.h - 4);

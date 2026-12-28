@@ -5,9 +5,9 @@ import { Renderer } from '../render/renderer.ts';
 import type { LevelData } from '../sim/types.ts';
 
 export const clock = (ticks: number): string => {
-  const s = ticks / 60;
-  const m = Math.floor(s / 60);
-  const rest = (s - m * 60).toFixed(1).padStart(4, '0');
+  const tenths = Math.round(ticks / 6);
+  const m = Math.floor(tenths / 600);
+  const rest = ((tenths % 600) / 10).toFixed(1).padStart(4, '0');
   return `${m}:${getLang() === 'de' ? rest.replace('.', ',') : rest}`;
 };
 export const total = (l: LevelData, type: 'Spark' | 'Firefly'): number =>
@@ -100,8 +100,18 @@ export class Screens {
     const i = all.indexOf(document.activeElement as HTMLElement);
     all[(i + step + all.length) % all.length]!.focus();
   }
+  /** Left and right on a gamepad: change a slider or move on. */
+  side(step: number): void {
+    const a = document.activeElement;
+    if (a instanceof HTMLInputElement && this.root.contains(a)) {
+      if (step > 0) a.stepUp();
+      else a.stepDown();
+      a.dispatchEvent(new Event('input'));
+    } else this.move(step);
+  }
   press(): void {
     const a = document.activeElement;
+    if (a instanceof HTMLInputElement) return;
     if (a instanceof HTMLButtonElement && this.root.contains(a)) a.click();
     else this.move(1);
   }
@@ -168,12 +178,22 @@ export class Screens {
         ...(started ? [this.button('stages', () => this.act.map())] : []),
         this.button('settings', () => this.settings(() => this.title()))
       ),
-      el(
-        'p',
-        'small',
-        matchMedia('(pointer: coarse)').matches ? tr('turn') : tr('keys')
-      )
+      ...this.tips()
     );
+  }
+
+  private tips(): Node[] {
+    if (!matchMedia('(pointer: coarse)').matches)
+      return [el('p', 'small', tr('keys'))];
+    // Safari on the iPhone has no other way to hide its bars.
+    const full =
+      /iPhone/.test(navigator.userAgent) &&
+      !matchMedia('(display-mode: standalone), (display-mode: fullscreen)')
+        .matches;
+    return [
+      el('p', 'small upright', tr('turn')),
+      ...(full ? [el('p', 'small sideways', tr('homescreen'))] : [])
+    ];
   }
 
   map(): void {

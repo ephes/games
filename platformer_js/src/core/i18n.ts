@@ -41,6 +41,10 @@ const TEXT = {
     de: 'Quer gehalten siehst du mehr.',
     en: 'Turn the phone sideways to see more.'
   },
+  homescreen: {
+    de: 'Vollbild gibt es über „Teilen“ und „Zum Home-Bildschirm“.',
+    en: 'For full screen, choose Share, then Add to Home Screen.'
+  },
   keys: {
     de: 'Laufen: Pfeile oder A und D. Springen: Leertaste. Flamme: X oder Umschalt.',
     en: 'Run: arrows or A and D. Jump: space. Flame: X or shift.'

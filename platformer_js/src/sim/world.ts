@@ -201,6 +201,7 @@ export class World {
     for (const e of this.entities) if (e.type === 'Mover') e.update(this);
     if (!this.won && pressed & KEY.flame) this.useFlame(keys);
     this.player.step(this, keys, this.won ? 0 : pressed);
+    this.keepInArena();
     this.updateFlame();
     for (const e of this.entities)
       if (e.type !== 'Mover' && !e.gone) {
@@ -234,7 +235,7 @@ export class World {
         f.state = 'return';
         this.emit('return', f.x, f.y);
       } else {
-        p.startLeap();
+        p.startLeap(this);
         this.emit('leap', p.cx, p.cy);
       }
       return;
@@ -346,7 +347,20 @@ export class World {
     }
   }
 
+  /** The boss locks its arena: nobody walks out of the fight. */
+  private keepInArena(): void {
+    const b = this.boss;
+    if (!b?.fighting) return;
+    const p = this.player;
+    const x = Math.max(b.left, Math.min(b.right - p.w, p.x));
+    if (x === p.x) return;
+    p.x = x;
+    if (!p.leaping) p.vx = 0;
+  }
+
   private blocksFlame(x: number, y: number): boolean {
+    const b = this.boss;
+    if (b?.fighting && (x < b.left + 5 || x > b.right - 5)) return true;
     const t = this.tileAt(x, y);
     if (t === T.ground || t === T.brick) return true;
     if (x < 4 || x > this.level.w * TILE - 4) return true;
@@ -470,6 +484,10 @@ export class World {
   firmAt(x: number, y: number): boolean {
     const t = this.tileAt(x, y);
     return t === T.ground || t === T.brick || t === T.ledge;
+  }
+  deadlyAt(x: number, y: number): boolean {
+    const t = this.tileAt(x, y);
+    return t === T.thorns || t === T.ink;
   }
   /** Top of a one-way ledge crossed by falling `by` pixels, or null. */
   ledgeUnder(p: Player, by: number, ignore: boolean): number | null {

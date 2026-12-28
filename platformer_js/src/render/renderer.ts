@@ -4,6 +4,7 @@ import { type Entity, Light, type Wind } from '../sim/entities.ts';
 import { type GameEvent, T } from '../sim/types.ts';
 import type { World } from '../sim/world.ts';
 import {
+  drawArenaGate,
   drawEntity,
   drawFlame,
   drawGlimmer,
@@ -90,7 +91,7 @@ export class Renderer {
     // Height decides the zoom in landscape, width in portrait.
     const aspect = cssW / cssH;
     const h = aspect >= 1 ? 240 : clamp(270 / aspect, 240, 380);
-    const w = clamp(h * aspect, 200, 540);
+    const w = clamp(h * aspect, 200, 740);
     const s = clamp((cssH * dpr) / h, 1, 4);
     this.canvas.width = Math.round(w * s);
     this.canvas.height = Math.round(h * s);
@@ -145,7 +146,7 @@ export class Renderer {
     let x0 = 0;
     let x1 = l.w * TILE;
     const b = this.world.boss;
-    if (b && b.active && b.state !== 'dying') {
+    if (b?.fighting) {
       const pad = Math.max(0, (this.view.w - (b.right - b.left)) / 2);
       x0 = Math.max(x0, b.left - 24 - pad);
       x1 = Math.min(x1, b.right + 24 + pad);
@@ -565,6 +566,7 @@ export class Renderer {
       e.y + e.h > oy - 60;
     for (const e of w.entities)
       if (!e.gone && BEHIND.has(e.type) && near(e)) drawEntity(g, e, w);
+    if (w.boss?.active) drawArenaGate(g, w.boss, w);
     this.drawInk(g, ox, oy, vw, vh, t);
     this.terrain.draw(g, ox, oy, vw, vh, s);
     this.drawLightTiles(g, ox, oy, vw, vh, t);

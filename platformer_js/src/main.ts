@@ -12,8 +12,9 @@ import { flies, Screens, total } from './ui/screens.ts';
 const $ = <T extends HTMLElement>(id: string): T =>
   document.getElementById(id) as T;
 const STEP = 1000 / 60;
-/** Ticks the name of a stage stays on screen. */
+/** Ticks the name of a stage stays on screen, less if a hint is waiting. */
 const CARD = 170;
+const CARD_SHORT = 80;
 
 type Mode = 'title' | 'play' | 'pause' | 'done' | 'ending';
 
@@ -35,6 +36,10 @@ class Game {
   private fade = 1;
   private hintKey = '';
   private hintOff = 0;
+  /** Hint the player walked past while the stage name was showing. */
+  private waiting = '';
+  private intro = false;
+  private best = false;
   private shownWax = -1;
   private shownSparks = -1;
   private shownFlies = -1;
@@ -54,10 +59,11 @@ class Game {
       save: () => {
         store(this.save);
         this.applySettings();
+        this.applyAssist();
       },
       erase: () => {
         this.save.stages = {};
-        store(this.save);
+        store(this.save, true);
         this.title();
       }
     });
@@ -88,6 +94,19 @@ class Game {
     this.renderer.fx = { shake: s.shake, flashes: s.flashes };
   }
 
+  private applyAssist(): void {
+    const w = this.world;
+    const on = this.save.settings.assist;
+    if (this.mode === 'title' || w.assist === on) return;
+    const before = w.maxWax;
+    w.assist = on;
+    w.player.wax = on
+      ? w.player.wax + w.maxWax - before
+      : Math.min(w.player.wax, w.maxWax);
+    this.shownWax = -1;
+    this.showHud();
+  }
+
   private layout(): void {
     const v = $('view');
     const r = v.getBoundingClientRect();
@@ -108,8 +127,10 @@ class Game {
     );
     this.renderer.setWorld(this.world, index + 1);
     this.clock = 0;
-    this.bank = 0;
+    this.bank = STEP / 2;
     this.fade = 1;
+    this.waiting = '';
+    this.intro = false;
     this.setHint('');
   }
 
@@ -119,7 +140,8 @@ class Game {
     this.mode = 'title';
     this.input.enabled = false;
     this.load(0);
-    this.demo = unpackRoute(routes.Dusk.route);
+    const known = routes as Record<string, { route: string }>;
+    this.demo = unpackRoute(known[STAGES[0]!.id]?.route ?? '');
     this.demoAt = 0;
     $('hud').hidden = true;
     $('touch').hidden = true;
@@ -143,6 +165,7 @@ class Game {
     const s = STAGES[index]!;
     this.audio.play(s.theme);
     this.card(trMaybe(`name.${s.id}`), trMaybe(`intro.${s.id}`));
+    this.intro = true;
   }
 
   private card(title: string, text: string): void {
@@ -157,13 +180,17 @@ class Game {
   private escape(): void {
     if (this.mode === 'play' && !this.world.won) {
       this.mode = 'pause';
-      this.clock = Math.max(this.clock, CARD);
-      $('card').className = '';
+      this.endIntro();
       this.input.enabled = false;
       this.input.reset();
       this.audio.mood(true, 0);
       this.screens.pause(this.index);
     } else this.screens.onBack?.();
+  }
+  private endIntro(): void {
+    if (!this.intro) return;
+    this.intro = false;
+    $('card').className = '';
   }
   private autoPause(): void {
     if (this.mode === 'play') this.escape();
@@ -176,22 +203,27 @@ class Game {
     this.input.enabled = true;
   }
 
+  /** Saved at once: the page may close before the ending is over. */
+  private saveRun(): void {
+    const w = this.world;
+    const run = { ticks: w.wonAt, sparks: w.sparks, fireflies: w.fireflies };
+    this.best = record(this.save, STAGES[this.index]!.id, run);
+    store(this.save);
+  }
+
   private finish(): void {
     const w = this.world;
-    const s = STAGES[this.index]!;
     const run = {
       ticks: w.wonAt,
       sparks: w.sparks,
       fireflies: w.fireflies,
       outs: w.outs
     };
-    const best = record(this.save, s.id, run);
-    store(this.save);
     this.mode = 'done';
     this.input.enabled = false;
     $('touch').hidden = true;
     $('hud').hidden = true;
-    this.screens.cleared(this.index, run, best);
+    this.screens.cleared(this.index, run, this.best);
   }
 
   // --- Loop ----------------------------------------------------------------
@@ -202,24 +234,17 @@ class Game {
     this.last = now;
     this.menuPad();
     if (this.mode !== 'pause') this.bank += dt;
-    // Displays that run at almost 60 Hz should get exactly one step each.
-    if (
-      Math.abs(dt - STEP) < 1.2 &&
-      this.bank < STEP * 1.5 &&
-      this.bank > STEP * 0.5
-    )
-      this.bank = STEP;
+    // The bank starts half full, so that at 60 Hz small variations in timing
+    // never lead to none or two steps in one frame.
     let n = 0;
-    while (this.bank >= STEP - 0.01 && n < 5) {
+    while (this.bank >= STEP && n < 5) {
       this.bank -= STEP;
       n++;
       this.tick();
     }
-    if (n === 5) this.bank = 0;
+    if (n === 5) this.bank = STEP / 2;
     this.renderer.iris = this.fade ** 2;
-    this.renderer.draw(
-      Math.max(0, Math.min(1, this.bank / STEP)) || (n ? 1 : 0)
-    );
+    this.renderer.draw(Math.min(1, this.bank / STEP));
   }
 
   /** One simulation step with everything that belongs to it. */
@@ -228,8 +253,8 @@ class Game {
     const w = this.world;
     if (this.fade > 0 && !(this.mode === 'play' && w.won))
       this.fade = Math.max(0, this.fade - 0.03);
-    if (this.renderer.takeFreeze()) return;
     this.renderer.remember();
+    if (this.renderer.takeFreeze()) return;
     if (this.mode === 'title') {
       w.step(this.demo[this.demoAt++] ?? 0);
       if (this.demo.length && this.demoAt > this.demo.length + 30) {
@@ -278,7 +303,7 @@ class Game {
 
   private playing(): void {
     const w = this.world;
-    if (this.clock === CARD) $('card').className = '';
+    if (this.clock >= (this.waiting ? CARD_SHORT : CARD)) this.endIntro();
     this.showHud();
     const h = w.entities.find(
       e =>
@@ -289,13 +314,16 @@ class Game {
         w.player.cy < e.y + e.h + 24
     );
     const key = h ? String(h.data!.props['key']) : '';
-    if (key && this.clock > CARD) {
-      this.setHint(key);
+    if (key && this.intro) this.waiting = key;
+    else if (key || (this.waiting && !this.intro)) {
+      this.setHint(key || this.waiting);
+      this.waiting = '';
       this.hintOff = 100;
     } else if (this.hintOff > 0 && --this.hintOff === 0) this.setHint('');
     if (!w.won) return;
     this.setHint('');
     const since = w.tick - w.wonAt;
+    if (since === 0) this.saveRun();
     $('touch').classList.add('rest');
     if (w.level.theme === 'lantern') {
       const all = STAGES.every(
@@ -358,23 +386,24 @@ class Game {
 
   /** Menus with a gamepad: move the focus and press buttons. */
   private menuPad(): void {
-    if (!this.screens.open) {
-      this.padHeld = 1;
-      return;
-    }
     let k = 0;
     for (const p of navigator.getGamepads?.() ?? []) {
       if (!p?.connected) continue;
       const [x = 0, y = 0] = p.axes;
       const on = (i: number): boolean => p.buttons[i]?.pressed ?? false;
-      if (y > 0.5 || x > 0.5 || on(13) || on(15)) k = 2;
-      else if (y < -0.5 || x < -0.5 || on(12) || on(14)) k = 3;
-      else if (on(0)) k = 4;
-      else if (on(1)) k = 5;
+      if (on(0)) k = 4;
+      else if (on(1) || on(9)) k = 5;
+      else if (y > 0.5 || on(13)) k = 2;
+      else if (y < -0.5 || on(12)) k = 3;
+      else if (x > 0.5 || on(15)) k = 6;
+      else if (x < -0.5 || on(14)) k = 7;
     }
-    if (k !== this.padHeld) {
+    // A button held since before the menu opened counts as already handled.
+    if (k !== this.padHeld && this.screens.open) {
       if (k === 2) this.screens.move(1);
       if (k === 3) this.screens.move(-1);
+      if (k === 6) this.screens.side(1);
+      if (k === 7) this.screens.side(-1);
       if (k === 4) this.screens.press();
       if (k === 5) this.screens.onBack?.();
     }

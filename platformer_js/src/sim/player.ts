@@ -128,7 +128,13 @@ export class Player implements Rect {
     if (this.grounded) this.noteSafe(w);
   }
 
-  startLeap(): void {
+  startLeap(w: World): void {
+    const f = w.flame;
+    const dx = f.x - this.cx;
+    const dy = f.y - this.cy;
+    const d = Math.hypot(dx, dy);
+    f.leapX = d > 1 ? dx / d : this.face;
+    f.leapY = d > 1 ? dy / d : 0;
     this.leaping = true;
     this.leapStuck = 0;
     this.ride = -1;
@@ -277,6 +283,8 @@ export class Player implements Rect {
   private noteSafe(w: World): void {
     if (this.ride >= 0) return;
     const y = this.y + this.h + 2;
+    if (w.deadlyAt(this.x - 4, y - 4) || w.deadlyAt(this.x + this.w + 4, y - 4))
+      return;
     if (!w.firmAt(this.x - 4, y) || !w.firmAt(this.x + this.w + 4, y)) return;
     this.safeX = this.x;
     this.safeY = this.y;

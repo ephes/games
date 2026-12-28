@@ -82,8 +82,26 @@ export function load(): SaveData {
   return parseSave(raw, fresh());
 }
 
-export function store(d: SaveData): void {
+/** Adds progress saved meanwhile, for example by a second tab. */
+export function mergeProgress(d: SaveData, other: SaveData): void {
+  for (const [id, o] of Object.entries(other.stages)) {
+    if (!o.done) continue;
+    const mine = d.stages[id];
+    d.stages[id] = mine?.done
+      ? {
+          done: true,
+          best: Math.min(mine.best, o.best),
+          sparks: Math.max(mine.sparks, o.sparks),
+          fireflies: mine.fireflies | o.fireflies
+        }
+      : o;
+  }
+}
+
+export function store(d: SaveData, erased = false): void {
   try {
+    if (!erased)
+      mergeProgress(d, parseSave(localStorage.getItem(KEY), fresh()));
     localStorage.setItem(KEY, JSON.stringify(d));
   } catch {
     // See load().

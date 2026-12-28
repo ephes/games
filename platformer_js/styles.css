@@ -373,6 +373,16 @@ h1 {
   color: var(--soft);
   max-width: 34em;
 }
+@media (orientation: landscape) {
+  .upright {
+    display: none;
+  }
+}
+@media (orientation: portrait) {
+  .sideways {
+    display: none;
+  }
+}
 .menu {
   display: flex;
   flex-direction: column;

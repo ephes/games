@@ -4,6 +4,7 @@ import { trMaybe } from '../src/core/i18n.ts';
 import { packRoute, unpackRoute } from '../src/core/route.ts';
 import { readProject } from '../src/levels/ldtk.ts';
 import routes from '../src/levels/routes.json';
+import { KEY } from '../src/sim/types.ts';
 import { World } from '../src/sim/world.ts';
 
 const json = readFileSync(
@@ -43,6 +44,32 @@ describe.each(stages.map(s => [s.id, s] as const))('stage %s', (id, stage) => {
       if (e.type === 'Hint')
         expect(trMaybe(`hint.${String(e.props['key'])}`)).not.toBe('');
   });
+});
+
+it('the boss locks its arena until it is beaten', () => {
+  const w = new World(stages.at(-1)!);
+  const b = w.boss!;
+  for (let i = 0; i < 600 && !b.active; i++) w.step(KEY.right);
+  expect(b.fighting).toBe(true);
+  for (let i = 0; i < 120; i++) w.step(KEY.left);
+  expect(w.player.x).toBe(b.left);
+});
+
+it('in its last phase the boss slams twice and then rests longer', () => {
+  const w = new World(stages.at(-1)!);
+  const b = w.boss!;
+  for (let i = 0; i < 600 && !b.active; i++) w.step(KEY.right);
+  b.hp = 2;
+  b.combo = 1;
+  const rests: number[] = [];
+  let before = b.state;
+  for (let i = 0; i < 1500 && rests.length < 4; i++) {
+    w.player.invulnerable = 60;
+    w.step(0);
+    if (b.state === 'stuck' && before !== 'stuck') rests.push(b.timer);
+    before = b.state;
+  }
+  expect(rests).toEqual([26, 105, 26, 105]);
 });
 
 describe('the LDtk loader', () => {

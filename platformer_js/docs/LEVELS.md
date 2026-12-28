@@ -36,7 +36,7 @@ no tilesets or auto-layer rules.
 | Mover                     | `dx`, `dy` in tiles, `period` in seconds, `phase` 0 to 1     |
 | Wind                      | `vx`, `vy`; `period` in seconds for gusts, 0 for steady wind |
 | Hint                      | `key`: shows the text `hint.<key>` from `src/core/i18n.ts`   |
-| Boss                      | `floor`, `left`, `right`: the arena in pixels                |
+| Boss                      | `floor`, `left`, `right`: the arena in tiles                 |
 
 Mover, Wind, Hint and Gate can be resized.
 
