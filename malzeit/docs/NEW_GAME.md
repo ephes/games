@@ -99,7 +99,7 @@ edit)` changes the progress of a game, safely with two open tabs.
   from what is being carried or risked at the moment.
 - There is time to think. Pressure, if any, comes from the game world and the
   child can wait it out or choose an easier way.
-- Understood within seconds: a title with one sentence, one big button, and the
+- Understood within seconds: a title (`h1`) with one sentence, one big button, and the
   first task comes at once. No shop, currency or daily gift that is needed
   before the fun starts.
 - Works with a finger, with the keyboard, upright and sideways, from 360 pixels
