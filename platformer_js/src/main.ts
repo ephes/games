@@ -138,6 +138,7 @@ class Game {
     (document.activeElement as HTMLElement | null)?.blur();
     $('hud').hidden = false;
     $('touch').hidden = false;
+    $('touch').classList.remove('rest');
     this.shownWax = this.shownSparks = this.shownFlies = -1;
     const s = STAGES[index]!;
     this.audio.play(s.theme);
@@ -295,6 +296,7 @@ class Game {
     if (!w.won) return;
     this.setHint('');
     const since = w.tick - w.wonAt;
+    $('touch').classList.add('rest');
     if (w.level.theme === 'lantern') {
       const all = STAGES.every(
         s =>

@@ -195,9 +195,13 @@ button {
   pointer-events: none;
 }
 #touch > div {
+  transition: opacity 0.5s;
   position: absolute;
   pointer-events: auto;
   touch-action: none;
+}
+#touch.rest > div {
+  opacity: 0;
 }
 [data-touch='stick'] {
   --x: 50%;
