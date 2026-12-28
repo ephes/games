@@ -322,19 +322,22 @@ export class View {
   private time = 0;
   private mood: { face: Face; until: number } = { face: 'froh', until: 0 };
   calm = false;
+  zoom = 1;
+  /** Whether the way so far is shown at the side. */
+  scale = true;
 
   size(w: number, h: number): void {
     this.w = w;
     this.h = h;
     // At least as much height as one bounce and the plates above need.
-    this.u = Math.min(w / (WIDTH + 0.4), h / 10.5);
+    this.u = Math.min(w / (WIDTH + 0.4), h / 10.5) * this.zoom;
   }
   /** Column of the world under a place on the screen, from 0 to 1. */
   column(x: number): number {
     return (x * this.w - this.w / 2) / this.u + WIDTH / 2;
   }
-  jumpTo(c: Climb): void {
-    this.low = c.y - 3;
+  jumpTo(c: Climb, below = 3): void {
+    this.low = c.y - below;
   }
   feel(face: Face, secs: number): void {
     this.mood = { face, until: this.time + secs };
@@ -421,7 +424,7 @@ export class View {
         c.fill();
       });
     }
-    this.progress(c, climb);
+    if (this.scale) this.progress(c, climb);
   }
 
   /** Slim scale at the side, from the pot to the moon. */

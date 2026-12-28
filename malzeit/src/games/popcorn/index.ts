@@ -458,13 +458,15 @@ export const popcorn: Game = {
       11,
       () => (n = (n + 0.37) % 1)
     );
-    climb.y += 1.7;
     climb.vy = 8;
     climb.x = 5;
     const view = new View();
     view.calm = true;
+    view.scale = false;
+    view.zoom = 1.5;
     view.size(w, h);
-    view.jumpTo(climb);
+    view.jumpTo(climb, 1);
+    climb.y += 4.3;
     view.draw(c, climb, c.getTransform().a);
   },
   mount
