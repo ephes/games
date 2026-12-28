@@ -9,6 +9,7 @@ import {
   TAU
 } from '../../core/paint.ts';
 import { type Item, LANE, type Run, VIEW } from './sim.ts';
+import type { Face } from '../../core/face.ts';
 import type { Skin } from './skins.ts';
 import * as t from './things.ts';
 
@@ -510,7 +511,7 @@ export class View {
         i.z > run.dist &&
         i.z < run.dist + 7
     );
-    const face: t.Face =
+    const face: Face =
       run.lesson > 0 || run.over || run.safe > 1
         ? 'taumelt'
         : this.cheer > 0 || run.gate?.boost

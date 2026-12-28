@@ -4,9 +4,10 @@ import { openDisk, Store } from './core/save.ts';
 import { Trainer } from './core/tasks.ts';
 import { garten } from './games/garten/index.ts';
 import { kloss } from './games/kloss/index.ts';
+import { popcorn } from './games/popcorn/index.ts';
 import { overview } from './overview.ts';
 
-export const GAMES: Game[] = [kloss, garten];
+export const GAMES: Game[] = [kloss, garten, popcorn];
 
 const store = new Store(openDisk());
 const audio = new Audio();

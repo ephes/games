@@ -171,7 +171,7 @@ export class Audio {
   /** Climbs with every right answer in a row. */
   right(streak = 0): void {
     if (!this.on) return;
-    const up = [0, 2, 4, 5, 7, 9, 11, 12][Math.min(streak, 7)]!;
+    const up = [0, 2, 4, 5, 7, 9, 11, 12][Math.max(0, Math.min(streak, 7))]!;
     [0, 4, 7, 12].forEach((n, i) =>
       this.fx(hz(15 + up + n), 0.28, 'triangle', 0.35, undefined, i * 0.055)
     );
