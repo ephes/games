@@ -17,6 +17,8 @@ export class Audio {
   private song: Song | null = null;
   private bar = 0;
   private nextAt = 0;
+  /** What the current song plays into. */
+  private band!: GainNode;
   private paused = false;
   music = true;
   sound = true;
@@ -39,6 +41,7 @@ export class Audio {
     this.out.connect(press);
     this.musicBus = c.createGain();
     this.musicBus.connect(press);
+    this.band = this.branch(this.musicBus);
     this.level();
     this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
     const d = this.noise.getChannelData(0);
@@ -49,6 +52,17 @@ export class Audio {
       else void c.resume();
     });
   };
+
+  /** Lets what is already planned on a bus fade away unheard. */
+  private quit(bus: GainNode): void {
+    bus.gain.setTargetAtTime(0, this.ctx!.currentTime, 0.04);
+    setTimeout(() => bus.disconnect(), 400);
+  }
+  private branch(to: AudioNode): GainNode {
+    const g = this.ctx!.createGain();
+    g.connect(to);
+    return g;
+  }
 
   /** Applies `music` and `paused`. */
   private level(): void {
@@ -74,6 +88,10 @@ export class Audio {
   play(song: Song | null): void {
     if (this.song === song) return;
     this.song = song;
+    if (this.ctx) {
+      this.quit(this.band);
+      this.band = this.branch(this.musicBus);
+    }
     this.paused = false;
     this.bar = 0;
     this.nextAt = (this.ctx?.currentTime ?? 0) + 0.15;
@@ -98,7 +116,7 @@ export class Audio {
   private hit(h: Hit, s: Song, step: number): void {
     const at = this.nextAt + h.at * step;
     const len = h.len * step;
-    const bus = this.musicBus;
+    const bus = this.band;
     const f = hz(h.note ?? 0);
     switch (h.is) {
       case 'kick':
@@ -159,7 +177,7 @@ export class Audio {
       b.frequency.value = dark;
       o.connect(b).connect(g);
     } else o.connect(g);
-    g.connect(this.musicBus);
+    g.connect(this.band);
     o.start(at);
     o.stop(at + len + 0.02);
   }
@@ -171,7 +189,7 @@ export class Audio {
     type: OscillatorType,
     gain: number,
     to = f,
-    bus = this.musicBus
+    bus = this.band
   ): void {
     const c = this.ctx!;
     const o = c.createOscillator();
@@ -262,12 +280,14 @@ export class Audio {
   whoosh(): void {
     if (this.on) this.hiss(this.ctx!.currentTime, 0.4, 900, 0.5);
   }
-  /** A shower of some seconds. */
-  rain(secs: number): void {
-    if (!this.on) return;
+  /** A shower of some seconds; returns what ends it early. */
+  rain(secs: number): () => void {
+    if (!this.on) return () => {};
+    const bus = this.branch(this.out);
     const t = this.ctx!.currentTime;
     for (let i = 0; i < secs * 2; i++)
-      this.hiss(t + i / 2, 1.1, 2600 + (i % 3) * 700, 0.13);
+      this.hiss(t + i / 2, 1.1, 2600 + (i % 3) * 700, 0.13, bus);
+    return () => this.quit(bus);
   }
   pop(): void {
     if (this.on) this.fx(420, 0.07, 'sine', 0.35, 900);

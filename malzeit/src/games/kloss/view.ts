@@ -134,13 +134,18 @@ export class View {
     this.skin = skin;
   }
 
-  size(w: number, h: number): void {
+  /** `head` is what the task covers at the upper edge. */
+  size(w: number, h: number, head: number): void {
     this.w = w;
     this.h = h;
     this.f = Math.min(w * 0.9, h * 0.86);
     const tall = Math.min(1, Math.max(0, (h / w - 0.9) / 0.9));
     this.cam = 3.5 + tall * 1.7;
-    this.hy = h * (0.27 + tall * 0.03);
+    // Far plates reach a little above the horizon and stay clear of the task.
+    this.hy = Math.max(
+      h * (0.27 + tall * 0.03),
+      Math.min(h * 0.37, head + this.f * 0.08 + 4)
+    );
     this.back = null;
   }
 

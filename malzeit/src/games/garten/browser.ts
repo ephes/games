@@ -15,6 +15,9 @@ export async function play(p: Page): Promise<string> {
   await p.locator('.numpad').waitFor();
   await fits(p);
   for (const k of String(n)) await p.keyboard.press(k);
+  // An Enter out of habit does not skip the feast.
+  await p.keyboard.press('Enter');
+  if (!(await p.locator('.feast').count())) return 'the feast was skipped';
   await p.locator('.numpad').waitFor({ state: 'detached', timeout: 15000 });
   const s = (await saved(p, 'garten')) as { harvests?: number } | undefined;
   return s?.harvests === 1 ? '' : 'the harvest was not saved';

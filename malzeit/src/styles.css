@@ -552,6 +552,14 @@ button {
     margin-top: -38px;
   }
 }
+/* The smallest phones sideways: the task sits between hearts and count. */
+@media (max-height: 560px) and (min-width: 540px) and (max-width: 619px) {
+  .question {
+    margin-top: -38px;
+    padding: 2px 14px 6px;
+    font-size: 38px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

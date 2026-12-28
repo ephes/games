@@ -380,6 +380,7 @@ function mount(root: HTMLElement, app: App): () => void {
     root.classList.remove('titled');
     hud.hidden = false;
     ask('');
+    measure();
     say(THEMES[0]!.name);
     hudNow();
     (document.activeElement as HTMLElement | null)?.blur();
@@ -628,9 +629,17 @@ function mount(root: HTMLElement, app: App): () => void {
   );
 
   let dpr = 1;
+  let size: [number, number] = [1, 1];
+  function measure(): void {
+    const text = question.textContent;
+    question.textContent = '0';
+    view.size(...size, question.offsetTop + question.offsetHeight);
+    question.textContent = text;
+  }
   const unfit = fit(canvas, (w, h, d) => {
     dpr = d;
-    view.size(w, h);
+    size = [w, h];
+    measure();
     view.draw(ctx, run, dpr);
   });
   const stop = loop(
@@ -676,7 +685,7 @@ const kloss: Game = {
     const view = new View(SKINS[0]!);
     const run = dream();
     view.calm = true;
-    view.size(w, h);
+    view.size(w, h, 0);
     run.dist = 64;
     run.gate = {
       z: 78,

@@ -20,9 +20,20 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 
 /**
  * Selects the main button of a result page, but only after a moment: keys still
- * being pressed from the game must not skip the result.
+ * being pressed from the game must not skip the result. Neither may a finger
+ * that was already down when the button appeared below it.
  */
 export function offer(button: HTMLElement): void {
+  let aimed = false;
+  button.addEventListener('pointerdown', () => (aimed = true));
+  button.addEventListener(
+    'click',
+    e => {
+      // Keys and screen readers click without a pointer.
+      if (!aimed && e.detail !== 0) e.stopImmediatePropagation();
+    },
+    { capture: true }
+  );
   setTimeout(() => {
     if (button.isConnected) button.focus({ preventScroll: true });
   }, 900);

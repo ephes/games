@@ -2,7 +2,7 @@ import type { App, Game } from '../../core/app.ts';
 import type { Song } from '../../core/audio.ts';
 import { numpad } from '../../core/numpad.ts';
 import { choices, type Task } from '../../core/tasks.ts';
-import { el, fit } from '../../core/ui.ts';
+import { el, fit, offer } from '../../core/ui.ts';
 import * as draw from './draw.ts';
 import * as g from './garden.ts';
 import { feast, mole, Weather } from './joy.ts';
@@ -269,24 +269,28 @@ function mount(root: HTMLElement, app: App): () => void {
     raf = requestAnimationFrame(frame);
   }
 
-  /** Seconds until clouds come by; only a garden with something in it counts. */
+  const growing = (): boolean => garden.beds.some(b => b && b.ripe > now());
+  let stopRain = (): void => {};
+  /** Seconds until clouds come by; they count only while something grows. */
   let dry = 25 + Math.random() * 20;
   function shower(): void {
-    if (!garden.beds.some(b => b && b.ripe > now())) return;
+    if (!growing()) return;
     dry = 45 + Math.random() * 45;
     if (!calm) {
       weather.left = 6;
       front.style.zIndex = '';
       animate();
     }
-    audio.rain(5);
+    stopRain = audio.rain(5);
     say('Regen! Alles wächst ein Stück.', 3200);
     wet = window.setTimeout(() => {
-      // Drawn anew, the bed in focus stays in focus.
-      const at = [...beds.children].indexOf(document.activeElement!);
+      // Drawn anew, the button in focus stays in focus.
+      const buttons = (): HTMLElement[] => [
+        ...root.querySelectorAll<HTMLElement>('.order button, .bed')
+      ];
+      const at = buttons().indexOf(document.activeElement as HTMLElement);
       change(x => g.rain(x, now()));
-      if (at >= 0)
-        (beds.children[at] as HTMLElement).focus({ preventScroll: true });
+      if (at >= 0) buttons()[at]?.focus({ preventScroll: true });
     }, 1500);
   }
   let wet = 0;
@@ -391,6 +395,8 @@ function mount(root: HTMLElement, app: App): () => void {
           onclick: () => {
             const t = trainer.next();
             change(x => g.plant(x, i, id, t, now()));
+            // Time to read what was sown.
+            dry = Math.max(dry, 6);
             audio.squash();
             close();
             say(`${t.a} Reihen mit je ${t.b} ${c.name}`);
@@ -622,7 +628,7 @@ function mount(root: HTMLElement, app: App): () => void {
       ),
       on
     ).classList.add('feasts');
-    on.focus({ preventScroll: true });
+    offer(on);
     fly(on, extra);
     const start = performance.now();
     let ticks = 0;
@@ -763,7 +769,7 @@ function mount(root: HTMLElement, app: App): () => void {
   let ripe = '';
   const ticking = window.setInterval(() => {
     if (document.hidden) return;
-    if (!panel.childElementCount && (dry -= 0.06) < 0) shower();
+    if (!panel.childElementCount && growing() && (dry -= 0.06) < 0) shower();
     const state = garden.beds.map(b => (b && b.ripe <= now() ? 1 : 0)).join('');
     if (state !== ripe) {
       if (state.includes('1') && ripe) audio.pop();
@@ -798,6 +804,7 @@ function mount(root: HTMLElement, app: App): () => void {
     closing?.();
     clearInterval(ticking);
     clearTimeout(wet);
+    stopRain();
     cancelAnimationFrame(raf);
     clearTimeout(noteTimer);
     unfit();
