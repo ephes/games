@@ -1,0 +1,882 @@
+import {
+  box,
+  circle,
+  type Ctx,
+  down,
+  hash,
+  oval,
+  poly,
+  TAU
+} from '../../core/paint.ts';
+import { type Item, LANE, type Run, VIEW } from './sim.ts';
+import type { Skin } from './skins.ts';
+import * as t from './things.ts';
+
+interface Theme {
+  name: string;
+  wall: [string, string];
+  /** Light coming through the window. */
+  sky: [string, string];
+  wood: [string, string];
+  check: string;
+  fog: string;
+  rim: string;
+  night: boolean;
+}
+export const THEMES: Theme[] = [
+  {
+    name: 'Frühstückstisch',
+    wall: ['#ffe8b8', '#ffd48f'],
+    sky: ['#bfe6f2', '#fdf6d8'],
+    wood: ['#d99a5b', '#b97438'],
+    check: '216, 64, 47',
+    fog: '#ffdca2',
+    rim: '#2f7f93',
+    night: false
+  },
+  {
+    name: 'Gartentisch',
+    wall: ['#a9dcec', '#dff3dc'],
+    sky: ['#fff7d0', '#ffffff'],
+    wood: ['#a8b98a', '#7d9563'],
+    check: '63, 128, 72',
+    fog: '#d3edd6',
+    rim: '#d8402f',
+    night: false
+  },
+  {
+    name: 'Kaffeetafel',
+    wall: ['#f6c3c0', '#f9e0cf'],
+    sky: ['#ffd9a8', '#ffc0a0'],
+    wood: ['#a9654a', '#83432f'],
+    check: '134, 74, 140',
+    fog: '#f7d3c6',
+    rim: '#b8467c',
+    night: false
+  },
+  {
+    name: 'Mitternachtsimbiss',
+    wall: ['#2b2350', '#4a3468'],
+    sky: ['#1a2a5c', '#4a5c9c'],
+    wood: ['#6f4a5e', '#4b2f49'],
+    check: '94, 120, 200',
+    fog: '#48346a',
+    rim: '#e0a526',
+    night: true
+  }
+];
+
+const BACK = 5.6;
+
+interface Bit {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  color: string;
+  life: number;
+  turn: number;
+  /** Follows gravity, or drifts up like steam. */
+  steam: boolean;
+}
+interface Flying {
+  item: Item;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  turn: number;
+}
+
+export class View {
+  private w = 1;
+  private h = 1;
+  private f = 1;
+  private hy = 1;
+  /** Height of the camera; higher on upright screens. */
+  private cam = 3.5;
+  private back: HTMLCanvasElement | null = null;
+  private backFor = '';
+  private bits: Bit[] = [];
+  private flying: Flying[] = [];
+  private shake = 0;
+  private cheer = 0;
+  private squeeze = 0;
+  private roll = 0;
+  private time = 0;
+  private lastDist = 0;
+  /** Plates already passed, with the one that was right. */
+  private passed: {
+    z: number;
+    answers: number[];
+    right: number;
+    took: number;
+  }[] = [];
+  /** 1 right after a change of the setting, fading to 0. */
+  private fade = 0;
+  calm = false;
+  skin: Skin;
+
+  constructor(skin: Skin) {
+    this.skin = skin;
+  }
+
+  size(w: number, h: number): void {
+    this.w = w;
+    this.h = h;
+    this.f = Math.min(w * 0.9, h * 0.86);
+    const tall = Math.min(1, Math.max(0, (h / w - 0.9) / 0.9));
+    this.cam = 3.5 + tall * 1.7;
+    this.hy = h * (0.27 + tall * 0.03);
+    this.back = null;
+  }
+
+  /** Winding of the table at a distance of `d` in front of the camera. */
+  private curve(d: number): number {
+    const a =
+      Math.sin(this.lastDist / 170) + Math.sin(this.lastDist / 71) * 0.4;
+    return a * d * d * 0.0034;
+  }
+
+  private at(x: number, d: number, camX: number): [number, number, number] {
+    const s = this.f / d;
+    return [
+      this.w / 2 + (x + this.curve(d) - camX) * s,
+      this.hy +
+        // The table falls away in the distance.
+        (this.cam + (this.cam / 5200) * d * d) * s,
+      s
+    ];
+  }
+
+  // --- Reactions -----------------------------------------------------------------
+
+  burst(run: Run, x: number, y: number, colors: string[], n: number): void {
+    const [px, py, s] = this.at(x, BACK, run.x * 0.55);
+    for (let i = 0; i < n; i++)
+      this.bits.push({
+        x: px,
+        y: py - (y + 0.6) * s,
+        vx: (Math.random() - 0.5) * s * 0.16,
+        vy: -Math.random() * s * 0.15 - s * 0.03,
+        size: s * (0.05 + Math.random() * 0.08),
+        color: colors[i % colors.length]!,
+        life: 1,
+        turn: Math.random() * TAU,
+        steam: false
+      });
+  }
+
+  right(run: Run, streak: number, answers: number[], right: number): void {
+    this.cheer = 1;
+    this.passed.push({ z: run.dist, answers, right, took: run.lane + 1 });
+    this.burst(
+      run,
+      run.x,
+      0.5,
+      ['#ffd36b', '#93c83e', '#d8402f', '#fffaf0'],
+      16 + Math.min(streak, 8) * 4
+    );
+  }
+  wrong(run: Run, answers: number[], right: number): void {
+    this.passed.push({ z: run.dist, answers, right, took: run.lane + 1 });
+    if (!this.calm) this.shake = 0.6;
+  }
+  hit(run: Run, item: Item): void {
+    if (!this.calm) this.shake = 1;
+    const pieces = run.items.filter(
+      i => i.z === item.z && i.kind === item.kind
+    );
+    for (const p of pieces.length ? pieces : [item])
+      this.flying.push({
+        item: p,
+        x: p.lane * LANE,
+        y: 0,
+        vx: (p.lane || (Math.random() < 0.5 ? -1 : 1)) * 0.13,
+        vy: 0.27,
+        turn: 0
+      });
+  }
+  land(): void {
+    this.squeeze = 1;
+  }
+  stage(): void {
+    this.fade = 1;
+  }
+
+  // --- Picture -------------------------------------------------------------------
+
+  draw(c: Ctx, run: Run, dpr: number): void {
+    const now = 1 / 60;
+    this.time += now;
+    const theme = THEMES[run.stage % THEMES.length]!;
+    this.roll += (run.dist - this.lastDist) / 0.62;
+    this.lastDist = run.dist;
+    this.shake *= 0.88;
+    this.cheer = Math.max(0, this.cheer - now * 1.1);
+    this.squeeze *= 0.82;
+    this.fade = Math.max(0, this.fade - now * 1.5);
+
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (this.shake > 0.02)
+      c.translate(
+        Math.sin(this.time * 71) * this.shake * 9,
+        Math.cos(this.time * 63) * this.shake * 7
+      );
+    this.scenery(c, theme, dpr);
+    const camX = run.x * 0.55;
+    this.table(c, theme, run, camX);
+    this.things(c, theme, run, camX);
+    this.particles(c);
+    if (this.fade > 0) {
+      c.fillStyle = `rgba(255, 250, 240, ${this.fade})`;
+      c.fillRect(-20, -20, this.w + 40, this.h + 40);
+    }
+  }
+
+  private scenery(c: Ctx, theme: Theme, dpr: number): void {
+    const key = theme.name;
+    const wide = this.w * 1.3;
+    const high = this.hy + this.h * 0.2;
+    if (!this.back || this.backFor !== key) {
+      this.backFor = key;
+      this.back = document.createElement('canvas');
+      this.back.width = Math.ceil(wide * dpr);
+      this.back.height = Math.ceil(high * dpr);
+      const b = this.back.getContext('2d')!;
+      b.scale(dpr, dpr);
+      if (theme.name === 'Gartentisch') garden(b, wide, high, theme);
+      else kitchen(b, wide, high, theme);
+    }
+    const shift = -this.w * 0.15 - this.curve(40) * 5;
+    const x = Math.max(-this.w * 0.3, Math.min(0, shift));
+    c.drawImage(this.back, x, 0, wide, high);
+  }
+
+  private strip(
+    c: Ctx,
+    x0: number,
+    x1: number,
+    camX: number,
+    from: number,
+    to: number
+  ): void {
+    c.beginPath();
+    const n = 26;
+    for (let i = 0; i <= n; i++) {
+      const [px, py] = this.at(x0, from * (to / from) ** (i / n), camX);
+      if (i) c.lineTo(px, py);
+      else c.moveTo(px, py);
+    }
+    for (let i = n; i >= 0; i--) {
+      const [px, py] = this.at(x1, from * (to / from) ** (i / n), camX);
+      c.lineTo(px, py);
+    }
+    c.closePath();
+  }
+
+  private table(c: Ctx, theme: Theme, run: Run, camX: number): void {
+    const far = VIEW + BACK;
+    // The nearest line lies below the lower edge of the picture.
+    const near = Math.min(3, (this.cam * this.f) / (this.h * 1.08 - this.hy));
+    const [, top] = this.at(0, far, camX);
+    c.fillStyle = down(c, top, this.h, theme.fog, theme.wood[0], theme.wood[1]);
+    c.fillRect(-20, top, this.w + 40, this.h - top + 40);
+    // Boards.
+    c.fillStyle = 'rgba(60, 25, 20, 0.13)';
+    for (let x = -29; x <= 29; x += 2.9) {
+      if (Math.abs(x) < 3.5) continue;
+      this.strip(c, x, x + 0.07, camX, near, far);
+      c.fill();
+    }
+    // Table runner with its shadow and hem.
+    c.fillStyle = 'rgba(58, 31, 61, 0.2)';
+    this.strip(c, -3.66, 3.66, camX, near, far);
+    c.fill();
+    c.fillStyle = theme.night ? '#e4e2f4' : '#fffaf0';
+    this.strip(c, -3.5, 3.5, camX, near, far);
+    c.fill();
+    c.fillStyle = `rgba(${theme.check}, 0.42)`;
+    for (let i = 0; i < 4; i++) {
+      const x = -3.5 + i * 2;
+      this.strip(c, x, x + 1, camX, near, far);
+      c.fill();
+    }
+    // Cross stripes thin out in the distance, else they would flicker.
+    const first = Math.floor((run.dist - BACK + near) / 2) * 2;
+    for (let z = first; z < run.dist + VIEW; z += 2) {
+      const d0 = Math.max(near, z - run.dist + BACK);
+      const d1 = z + 1 - run.dist + BACK;
+      if (d1 <= near) continue;
+      const a = Math.min(1, Math.max(0, (52 - d0) / 26));
+      if (a <= 0) break;
+      const [x0, y0] = this.at(-3.5, d0, camX);
+      const [x1, y1] = this.at(3.5, d0, camX);
+      const [x2, y2] = this.at(3.5, d1, camX);
+      const [x3, y3] = this.at(-3.5, d1, camX);
+      c.fillStyle = `rgba(${theme.check}, ${0.42 * a})`;
+      poly(c, x0, y0, x1, y1, x2, y2, x3, y3);
+      c.fill();
+      // Stitches between the lanes.
+      c.fillStyle = `rgba(255, 255, 255, ${0.95 * a})`;
+      for (const lane of [-1, 1]) {
+        const [a0, b0, s0] = this.at(lane, d0, camX);
+        const [a1, b1, s1] = this.at(lane, d1, camX);
+        poly(
+          c,
+          a0 - 0.045 * s0,
+          b0,
+          a0 + 0.045 * s0,
+          b0,
+          a1 + 0.045 * s1,
+          b1,
+          a1 - 0.045 * s1,
+          b1
+        );
+        c.fill();
+      }
+    }
+    c.fillStyle = `rgba(${theme.check}, 0.9)`;
+    for (const x of [-3.62, 3.5]) {
+      this.strip(c, x, x + 0.12, camX, near, far);
+      c.fill();
+    }
+    // Haze where the table ends.
+    const [, y1] = this.at(0, 34, camX);
+    const haze = c.createLinearGradient(0, top - 2, 0, y1);
+    haze.addColorStop(0, theme.fog);
+    haze.addColorStop(1, theme.fog + '00');
+    c.fillStyle = haze;
+    c.fillRect(-20, top - 2, this.w + 40, y1 - top + 2);
+  }
+
+  private things(c: Ctx, theme: Theme, run: Run, camX: number): void {
+    const list: { z: number; draw: () => void }[] = [];
+    const put = (x: number, z: number, y: number, draw: () => void): void => {
+      const d = z - run.dist + BACK;
+      if (d < 1.1 || d > VIEW + BACK) return;
+      list.push({
+        z,
+        draw: () => {
+          const [px, py, s] = this.at(x, d, camX);
+          c.save();
+          c.globalAlpha = Math.min(1, (VIEW + BACK - d) / 14, (d - 1.1) / 1.6);
+          c.translate(px, py - y * s);
+          c.scale(s, s);
+          draw();
+          c.restore();
+        }
+      });
+    };
+
+    // Things along the edge of the table, always the same ones at a place.
+    const step = 6;
+    const start = Math.floor((run.dist - BACK) / step);
+    for (let i = start; i < start + (VIEW + 12) / step; i++)
+      for (const side of [-1, 1]) {
+        const h = hash(i * 2 + side + 0.5);
+        if (h < 0.24) continue;
+        const x = side * (5 + hash(i + side * 9) * 3.4);
+        put(x, i * step + hash(i * 3 + side) * 3, 0, () =>
+          sideThing(c, Math.floor(h * 97), theme, this.time)
+        );
+      }
+
+    for (const i of run.items) {
+      if (i.gone) continue;
+      const x = i.lane * LANE;
+      switch (i.kind) {
+        case 'block':
+          put(x, i.z, 0, () =>
+            i.look % 3 === 0
+              ? t.mill(c)
+              : i.look % 3 === 1
+                ? t.jam(c, i.look >> 1)
+                : t.cup(c, i.look)
+          );
+          break;
+        case 'low':
+          // One look per row.
+          put(x, i.z, 0, () => t.cucumber(c, Math.floor(i.z)));
+          break;
+        case 'high':
+          put(x, i.z, 0, () => t.spoon(c, i.lane));
+          break;
+        case 'pea': {
+          const pull =
+            run.magnet > 0
+              ? Math.max(0, 1 - Math.max(0, i.z - run.dist) / 5)
+              : 0;
+          put(x + (run.x - x) * pull, i.z, i.y + (run.y - i.y) * pull, () =>
+            t.pea(c, this.time, i.look)
+          );
+          break;
+        }
+        default:
+          put(x, i.z, 0.15 + Math.sin(this.time * 3) * 0.12, () => {
+            c.fillStyle = `rgba(255, 240, 170, ${0.45 + Math.sin(this.time * 6) * 0.15})`;
+            circle(c, 0, -0.62, 1);
+            c.fill();
+            if (i.kind === 'lid') t.lid(c);
+            else t.magnet(c);
+          });
+      }
+    }
+
+    const gate = run.gate;
+    if (gate)
+      gate.answers.forEach((v, n) =>
+        put((n - 1) * LANE, gate.z, 0, () => {
+          // Large while still far away, so that they can be read early.
+          const d = gate.z - run.dist + BACK;
+          const grow = 1 + Math.max(0, Math.min(0.5, (d - 12) / 60));
+          c.scale(grow, grow);
+          t.plate(
+            c,
+            String(v),
+            theme.rim,
+            n === run.lane + 1 ? 0.35 + Math.sin(this.time * 6) * 0.15 : 0
+          );
+        })
+      );
+    this.passed = this.passed.filter(p => p.z > run.dist - 4);
+    for (const p of this.passed)
+      p.answers.forEach((v, n) => {
+        if (n === p.took) return;
+        // After a mistake the right plate lights up and stays in view.
+        put((n - 1) * LANE, p.z + (run.lesson > 0 ? 1.6 : 0), 0, () =>
+          t.plate(
+            c,
+            String(v),
+            theme.rim,
+            n === p.right && run.lesson > 0 ? 1 : 0
+          )
+        );
+      });
+
+    this.flying = this.flying.filter(f => f.y > -6);
+    for (const f of this.flying) {
+      f.x += f.vx;
+      f.y += f.vy;
+      f.vy -= 0.014;
+      f.turn += 0.16 * Math.sign(f.vx);
+      put(f.x, run.dist + 0.6, f.y, () => {
+        c.rotate(f.turn);
+        if (f.item.kind === 'low') t.cucumber(c, Math.floor(f.item.z));
+        else if (f.item.kind === 'high') t.spoon(c, f.item.lane);
+        else if (f.item.look % 3 === 0) t.mill(c);
+        else if (f.item.look % 3 === 1) t.jam(c, f.item.look >> 1);
+        else t.cup(c, f.item.look);
+      });
+    }
+
+    put(run.x, run.dist, 0, () => this.player(c, run));
+    list.sort((a, b) => b.z - a.z);
+    for (const l of list) l.draw();
+  }
+
+  private player(c: Ctx, run: Run): void {
+    c.globalAlpha = 1;
+    t.shadow(c, 0.72 / (1 + run.y * 0.5), 0.34 / (1 + run.y * 0.4));
+    if (run.gate?.boost) {
+      c.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+      c.lineWidth = 0.05;
+      c.lineCap = 'round';
+      for (let i = 0; i < 6; i++) {
+        const q = (this.time * 3 + i / 6) % 1;
+        const x = (hash(i) - 0.5) * 2.4;
+        c.beginPath();
+        c.moveTo(x, -0.2 + q * 1.4);
+        c.lineTo(x * 1.12, 0.35 + q * 1.8);
+        c.stroke();
+      }
+    }
+    // Blinks while it cannot be hurt.
+    if (
+      run.safe > 0 &&
+      run.lesson <= 0 &&
+      !run.over &&
+      Math.sin(this.time * 34) > 0.45
+    )
+      c.globalAlpha = 0.45;
+    c.translate(0, -run.y);
+    const flat = run.flat > 0 && run.y < 0.3 ? 1 : this.squeeze * 0.45;
+    const near = run.items.some(
+      i =>
+        i.kind !== 'pea' &&
+        i.lane === run.lane &&
+        !i.gone &&
+        i.z > run.dist &&
+        i.z < run.dist + 7
+    );
+    const face: t.Face =
+      run.lesson > 0 || run.over || run.safe > 1
+        ? 'taumelt'
+        : this.cheer > 0 || run.gate?.boost
+          ? 'jubelt'
+          : near || run.y > 0
+            ? 'staunt'
+            : 'froh';
+    t.dumpling(c, 0.72, {
+      skin: this.skin,
+      roll: this.roll,
+      face,
+      time: this.time,
+      flat,
+      lean: (run.lane * LANE - run.x) * 0.9
+    });
+    if (run.shield) {
+      c.save();
+      c.translate(0, -0.95);
+      c.scale(1.15, 1.05);
+      t.lid(c);
+      c.restore();
+    }
+    if (run.magnet > 0 && (run.magnet > 2 || Math.sin(this.time * 20) > 0)) {
+      c.save();
+      c.translate(1, -1);
+      c.scale(0.55, 0.55);
+      t.magnet(c);
+      c.restore();
+    }
+    // Fresh from the pot.
+    if (!this.calm && Math.random() < 0.12) {
+      const [px, py, s] = this.at(run.x, BACK, run.x * 0.55);
+      this.bits.push({
+        x: px + (Math.random() - 0.5) * s * 0.8,
+        y: py - (run.y + 1.3) * s,
+        vx: 0,
+        vy: -s * 0.012,
+        size: s * 0.13,
+        color: '#ffffff',
+        life: 1,
+        turn: 0,
+        steam: true
+      });
+    }
+  }
+
+  private particles(c: Ctx): void {
+    this.bits = this.bits.filter(b => b.life > 0);
+    for (const b of this.bits) {
+      b.x += b.vx;
+      b.y += b.vy;
+      b.life -= b.steam ? 0.022 : 0.018;
+      if (!b.steam) b.vy += this.f * 0.0014;
+      b.turn += 0.15;
+      c.save();
+      c.translate(b.x, b.y);
+      c.fillStyle = b.color;
+      if (b.steam) {
+        c.globalAlpha = b.life * 0.22;
+        circle(c, 0, 0, b.size * (2.2 - b.life));
+      } else {
+        c.globalAlpha = Math.min(1, b.life * 2);
+        c.rotate(b.turn);
+        box(c, -b.size, -b.size * 0.6, b.size * 2, b.size * 1.2, b.size * 0.3);
+      }
+      c.fill();
+      c.restore();
+    }
+    if (this.bits.length > 240) this.bits.splice(0, this.bits.length - 240);
+  }
+}
+
+// --- Side of the table ----------------------------------------------------------
+
+function sideThing(c: Ctx, n: number, theme: Theme, time: number): void {
+  switch (n % 7) {
+    case 0: // Bowl of fruit
+      t.shadow(c, 1.6);
+      for (const [x, y, r, col] of [
+        [-0.75, -1.25, 0.5, '#d8402f'],
+        [0.05, -1.5, 0.55, '#f0a22e'],
+        [0.8, -1.25, 0.48, '#86b53c'],
+        [0.35, -1.1, 0.48, '#c22f3e']
+      ] as const) {
+        c.fillStyle = col;
+        circle(c, x, y, r);
+        c.fill();
+        c.fillStyle = 'rgba(255, 255, 255, 0.3)';
+        circle(c, x - r * 0.3, y - r * 0.35, r * 0.25);
+        c.fill();
+      }
+      c.fillStyle = '#4f8f9f';
+      c.beginPath();
+      c.moveTo(-1.6, -1.1);
+      c.quadraticCurveTo(-1.2, 0, -0.5, 0);
+      c.lineTo(0.5, 0);
+      c.quadraticCurveTo(1.2, 0, 1.6, -1.1);
+      c.fill();
+      c.fillStyle = '#8fc4cf';
+      box(c, -1.68, -1.2, 3.36, 0.2, 0.1);
+      c.fill();
+      break;
+    case 1: // Candle
+      t.shadow(c, 0.7);
+      c.fillStyle = '#c9973a';
+      box(c, -0.6, -0.22, 1.2, 0.22, 0.1);
+      c.fill();
+      c.fillStyle = down(c, -2.1, 0, '#fffaf0', '#ecdcc0');
+      box(c, -0.26, -2.1, 0.52, 1.95, 0.08);
+      c.fill();
+      if (theme.night) {
+        const g = c.createRadialGradient(0, -2.5, 0, 0, -2.5, 2.6);
+        g.addColorStop(0, 'rgba(255, 200, 90, 0.55)');
+        g.addColorStop(1, 'rgba(255, 200, 90, 0)');
+        c.fillStyle = g;
+        circle(c, 0, -2.5, 2.6);
+        c.fill();
+      }
+      c.fillStyle = '#ffb52e';
+      c.beginPath();
+      c.moveTo(Math.sin(time * 9 + n) * 0.06, -2.85);
+      c.quadraticCurveTo(0.3, -2.35, 0, -2.14);
+      c.quadraticCurveTo(-0.3, -2.35, Math.sin(time * 9 + n) * 0.06, -2.85);
+      c.fill();
+      break;
+    case 2: // Stack of plates
+      t.shadow(c, 1.4);
+      for (let i = 0; i < 5; i++) {
+        c.fillStyle = i % 2 ? '#fffaf0' : '#d8e9ea';
+        oval(c, Math.sin(i * 3) * 0.06, -0.12 - i * 0.17, 1.35, 0.28);
+        c.fill();
+        c.strokeStyle = 'rgba(47, 127, 147, 0.55)';
+        c.lineWidth = 0.05;
+        c.stroke();
+      }
+      break;
+    case 3: // Flowers
+      t.shadow(c, 0.7);
+      c.strokeStyle = '#5d8a3a';
+      c.lineWidth = 0.08;
+      for (const x of [-0.6, 0, 0.55]) {
+        c.beginPath();
+        c.moveTo(0, -1);
+        c.quadraticCurveTo(x * 0.3, -1.7, x, -2.3 + Math.abs(x) * 0.4);
+        c.stroke();
+        for (let i = 0; i < 6; i++) {
+          c.fillStyle = x === 0 ? '#ffffff' : '#f2708a';
+          circle(
+            c,
+            x + Math.cos((i / 6) * TAU) * 0.22,
+            -2.3 + Math.abs(x) * 0.4 + Math.sin((i / 6) * TAU) * 0.22,
+            0.17
+          );
+          c.fill();
+        }
+        c.fillStyle = '#ffd36b';
+        circle(c, x, -2.3 + Math.abs(x) * 0.4, 0.15);
+        c.fill();
+      }
+      c.fillStyle = '#8fc4cf';
+      c.beginPath();
+      c.moveTo(-0.3, -1.25);
+      c.bezierCurveTo(-0.2, -0.8, -0.7, -0.6, -0.5, 0);
+      c.lineTo(0.5, 0);
+      c.bezierCurveTo(0.7, -0.6, 0.2, -0.8, 0.3, -1.25);
+      c.fill();
+      break;
+    case 4: // Cheese
+      t.shadow(c, 1.2);
+      c.fillStyle = '#ffd36b';
+      poly(c, -1.2, 0, 1.2, 0, 1.2, -0.85, -1.2, -0.5);
+      c.fill();
+      c.fillStyle = '#ffe9a8';
+      poly(c, -1.2, -0.5, 1.2, -0.85, 0.5, -1.15);
+      c.fill();
+      c.fillStyle = '#e0a526';
+      for (const [x, y, r] of [
+        [0.7, -0.45, 0.18],
+        [0.05, -0.28, 0.14],
+        [-0.55, -0.24, 0.11]
+      ] as const) {
+        circle(c, x, y, r);
+        c.fill();
+      }
+      break;
+    case 5: // Milk
+      t.shadow(c, 0.7);
+      c.fillStyle = '#eef6f8';
+      c.beginPath();
+      c.moveTo(-0.28, -2.2);
+      c.bezierCurveTo(-0.3, -1.6, -0.62, -1.6, -0.62, -1.2);
+      c.lineTo(-0.62, -0.08);
+      c.quadraticCurveTo(0, 0.06, 0.62, -0.08);
+      c.lineTo(0.62, -1.2);
+      c.bezierCurveTo(0.62, -1.6, 0.3, -1.6, 0.28, -2.2);
+      c.fill();
+      c.fillStyle = '#2f7f93';
+      box(c, -0.34, -2.36, 0.68, 0.24, 0.08);
+      c.fill();
+      c.fillStyle = 'rgba(47, 127, 147, 0.2)';
+      box(c, 0.3, -1.3, 0.2, 1.1, 0.1);
+      c.fill();
+      break;
+    default: // Rolls
+      t.shadow(c, 1.3);
+      for (const [x, y] of [
+        [-0.62, -0.4],
+        [0.62, -0.4],
+        [0, -0.85]
+      ] as const) {
+        c.fillStyle = down(c, y - 0.45, y + 0.4, '#f3c277', '#b9702c');
+        oval(c, x, y, 0.68, 0.45);
+        c.fill();
+        c.strokeStyle = '#ffe9c0';
+        c.lineWidth = 0.06;
+        c.beginPath();
+        c.moveTo(x - 0.3, y - 0.14);
+        c.quadraticCurveTo(x, y - 0.32, x + 0.3, y - 0.14);
+        c.stroke();
+      }
+  }
+}
+
+// --- Behind the table --------------------------------------------------------------
+
+function kitchen(c: Ctx, w: number, h: number, th: Theme): void {
+  c.fillStyle = down(c, 0, h, th.wall[0], th.wall[1]);
+  c.fillRect(0, 0, w, h);
+  const u = Math.min(h / 5, w / 9);
+  // Window.
+  const wx = w * 0.5 - u * 1.7;
+  const wy = u * 0.45;
+  c.fillStyle = th.night ? '#5b4378' : '#fffaf0';
+  box(c, wx - u * 0.14, wy - u * 0.14, u * 3.68, u * 3, u * 0.12);
+  c.fill();
+  c.fillStyle = down(c, wy, wy + u * 2.7, th.sky[0], th.sky[1]);
+  box(c, wx, wy, u * 3.4, u * 2.7, u * 0.05);
+  c.fill();
+  if (th.night) {
+    c.fillStyle = '#fff3c4';
+    circle(c, wx + u * 2.5, wy + u * 0.7, u * 0.32);
+    c.fill();
+    for (let i = 0; i < 12; i++) {
+      circle(c, wx + hash(i) * u * 3.3, wy + hash(i + 40) * u * 2.2, u * 0.022);
+      c.fill();
+    }
+  } else {
+    c.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    for (const [x, y, r] of [
+      [0.8, 0.9, 0.24],
+      [1.1, 0.8, 0.32],
+      [1.45, 0.92, 0.24],
+      [2.6, 1.5, 0.2],
+      [2.85, 1.45, 0.25]
+    ] as const) {
+      circle(c, wx + x * u, wy + y * u, r * u);
+      c.fill();
+    }
+  }
+  c.fillStyle = th.night ? '#5b4378' : '#fffaf0';
+  c.fillRect(wx + u * 1.64, wy, u * 0.12, u * 2.7);
+  c.fillRect(wx, wy + u * 1.2, u * 3.4, u * 0.1);
+  // Curtains.
+  c.fillStyle = `rgba(${th.check}, 0.75)`;
+  for (const s of [0, 1]) {
+    const x = s ? wx + u * 3.6 : wx - u * 0.2;
+    const d = s ? -1 : 1;
+    c.beginPath();
+    c.moveTo(x - d * u * 0.2, wy - u * 0.3);
+    c.lineTo(x + d * u * 1.5, wy - u * 0.3);
+    c.quadraticCurveTo(
+      x + d * u * 1.1,
+      wy + u * 1.2,
+      x + d * u * 0.2,
+      wy + u * 1.7
+    );
+    c.lineTo(x + d * u * 0.35, wy + u * 2.9);
+    c.lineTo(x - d * u * 0.2, wy + u * 2.9);
+    c.fill();
+  }
+  // Shelves with jars, and pans on hooks.
+  for (const s of [-1, 1]) {
+    const x0 = w / 2 + s * u * 2.6 + (s < 0 ? -u * 3.4 : 0);
+    for (const y of [1.45, 2.75]) {
+      c.fillStyle = th.night ? '#3b2a55' : '#c08848';
+      box(c, x0, u * y, u * 3.4, u * 0.13, u * 0.04);
+      c.fill();
+      for (let i = 0; i < 6; i++) {
+        const k = hash(i + y * 7 + s * 3);
+        const jw = u * (0.3 + k * 0.16);
+        const jh = u * (0.4 + hash(k * 99) * 0.42);
+        const x = x0 + u * 0.12 + i * u * 0.55;
+        c.globalAlpha = th.night ? 0.5 : 0.85;
+        c.fillStyle = [
+          '#d8402f',
+          '#5d8a3a',
+          '#ffd36b',
+          '#8fc4cf',
+          '#f2b6a0',
+          '#fffaf0'
+        ][Math.floor(k * 6)]!;
+        box(c, x, u * y - jh, jw, jh, u * 0.07);
+        c.fill();
+        c.fillStyle = 'rgba(58, 31, 61, 0.35)';
+        box(
+          c,
+          x + jw * 0.08,
+          u * y - jh - u * 0.07,
+          jw * 0.84,
+          u * 0.1,
+          u * 0.03
+        );
+        c.fill();
+        c.globalAlpha = 1;
+      }
+    }
+  }
+}
+
+function garden(c: Ctx, w: number, h: number, th: Theme): void {
+  c.fillStyle = down(c, 0, h, th.wall[0], th.wall[1]);
+  c.fillRect(0, 0, w, h);
+  c.fillStyle = '#fff6c8';
+  circle(c, w * 0.7, h * 0.2, h * 0.09);
+  c.fill();
+  c.fillStyle = 'rgba(255, 255, 255, 0.85)';
+  for (let i = 0; i < 4; i++) {
+    const x = w * (0.12 + i * 0.25);
+    const y = h * (0.12 + hash(i) * 0.2);
+    for (const [dx, r] of [
+      [-0.05, 0.035],
+      [0, 0.055],
+      [0.05, 0.04]
+    ] as const) {
+      circle(c, x + dx * h * 1.2, y, r * h * 1.2);
+      c.fill();
+    }
+  }
+  for (const [n, col, y, r] of [
+    [9, '#a8d29a', 0.62, 0.17],
+    [12, '#7fb86c', 0.72, 0.13]
+  ] as const) {
+    c.fillStyle = col;
+    for (let i = 0; i <= n; i++) {
+      circle(c, (i / n) * w, h * (y + hash(i + n) * 0.06), h * r);
+      c.fill();
+    }
+    c.fillRect(0, h * (y + 0.08), w, h);
+  }
+  c.fillStyle = '#fffaf0';
+  const u = h / 14;
+  for (let x = 0; x < w; x += u * 1.5) {
+    poly(
+      c,
+      x,
+      h,
+      x,
+      h * 0.72,
+      x + u * 0.45,
+      h * 0.68,
+      x + u * 0.9,
+      h * 0.72,
+      x + u * 0.9,
+      h
+    );
+    c.fill();
+  }
+  c.fillRect(0, h * 0.77, w, u * 0.4);
+}
