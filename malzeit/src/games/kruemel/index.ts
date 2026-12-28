@@ -30,7 +30,8 @@ const SONG: Song = {
     12, null, 16, 19, 16, null, 14, null,
     12, null, null, null, 12, null, null, null
   ],
-  voice: 'square'
+  voice: 'triangle',
+  beat: 'sneak'
 };
 
 interface Progress {
@@ -304,6 +305,12 @@ function mount(root: HTMLElement, app: App): () => void {
           el(
             'div',
             {},
+            el('dt', {}, 'Vom Kater erwischt'),
+            el('dd', {}, `${raid.caught} Mal`)
+          ),
+          el(
+            'div',
+            {},
             el('dt', {}, 'Nass geworden'),
             el('dd', {}, `${raid.washed} Mal`)
           )
@@ -330,7 +337,8 @@ function mount(root: HTMLElement, app: App): () => void {
         case 'pick':
           audio.right(streak);
           ask(`${raid.task.a} · ${raid.task.b} = ${raid.task.result}`, 'good');
-          say('Richtig! Bring ihn ins Nest.', 2000);
+          if (!raid.caught)
+            say('Richtig! Schnell ins Nest, der Kater wacht auf!', 2600);
           view.burst(raid, ['#f5c878', '#93c83e', '#fff8e4'], 14);
           break;
         case 'wrong':
@@ -369,6 +377,16 @@ function mount(root: HTMLElement, app: App): () => void {
             2600
           );
           ask(`${raid.task.a} · ${raid.task.b}`);
+          break;
+        case 'cat':
+          audio.meow();
+          break;
+        case 'caught':
+          audio.bump();
+          audio.meow();
+          ask(`${raid.task.a} · ${raid.task.b}`);
+          view.burst(raid, ['#e8954a', '#fff0d6', '#f5c878'], 16);
+          say('Erwischt! Der Keks liegt wieder an seinem Platz.', 2800);
           break;
         case 'bump':
           audio.bump();
@@ -481,7 +499,7 @@ const kruemel: Game = {
   order: 40,
   title: 'Krümelklau',
   about:
-    'Ameisen plündern ein Picknick. Hol den richtigen Keks, bevor die Limo kommt.',
+    'Ameisen plündern ein Picknick. Hol den richtigen Keks, bevor der Kater aufwacht und die Limo kommt.',
   cover(c, w, h) {
     let n = 0.3;
     const raid = new Raid(

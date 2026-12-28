@@ -418,7 +418,7 @@ export class View {
       b.vy -= 14 / 60;
       b.life -= 0.018;
       put(b.x, b.y, () => {
-        c.globalAlpha = Math.min(1, b.life * 2);
+        c.globalAlpha = Math.max(0, Math.min(1, b.life * 2));
         c.fillStyle = b.color;
         circle(c, 0, 0, 0.13);
         c.fill();

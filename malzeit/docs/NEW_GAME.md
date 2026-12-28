@@ -80,7 +80,9 @@ export default beispiel;
 - `core/save.ts`: `store.game(id, check)` reads and `store.update(id, check,
 edit)` changes the progress of a game, safely with two open tabs.
 - `core/audio.ts`: `play(song)`, `hush(paused)` and sounds such as `right`,
-  `wrong`, `coin`, `jump`, `whoosh`, `fanfare`. All of it is synthesised.
+  `wrong`, `coin`, `jump`, `whoosh`, `fanfare`. All of it is synthesised. A `Song` is
+  chords and a tune; its `beat` (`groove`, `bounce`, `soft`, `sneak`, `clock`)
+  chooses the band in `core/band.ts` that plays bass, drums and chords to it.
 - `core/ui.ts`: `el`, `fit`, `loop`, `swipes`, `moveOf` for arrow keys and
   WASD, `offer` for the main button of a result page.
 - `core/paint.ts`: circles, boxes, gradients, labels. `core/face.ts`: the face

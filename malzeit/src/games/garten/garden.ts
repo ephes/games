@@ -151,6 +151,23 @@ export function water(g: Garden, at: number, now: number): void {
   bed.planted -= cut;
 }
 
+/** A shower does everything that grows some good; says whether there was any. */
+export function rain(g: Garden, now: number): boolean {
+  let any = false;
+  for (const bed of g.beds) {
+    if (!bed || bed.ripe <= now) continue;
+    const cut = Math.round((bed.ripe - now) * 0.35);
+    bed.ripe -= cut;
+    bed.planted -= cut;
+    any = true;
+  }
+  return any;
+}
+
+/** Coins on top for a bed that was counted right at once. */
+export const bonus = (b: Pick<Bed, 'a' | 'b'>): number =>
+  1 + Math.floor((b.a * b.b) / 20);
+
 /** Takes everything in, or half after a mistake. Returns how many. */
 export function harvest(
   g: Garden,
@@ -162,6 +179,7 @@ export function harvest(
   if (!bed || bed.ripe > now) return 0;
   const n = all ? bed.a * bed.b : Math.ceil((bed.a * bed.b) / 2);
   g.stock[bed.crop] = (g.stock[bed.crop] ?? 0) + n;
+  if (all) g.coins += bonus(bed);
   g.beds[at] = null;
   g.harvests++;
   return n;

@@ -10,8 +10,11 @@ import { choices, type Rnd, type Task } from '../../core/tasks.ts';
 export const DT = 1 / 60;
 export const WIDTH = 10;
 export const FLOORS = 24;
-/** Height from one floor to the next. */
-export const FLOOR = 17;
+/**
+ * Height from one floor to the next: after a right answer the flight nearly
+ * reaches it, so that the next task is only a step or two away.
+ */
+export const FLOOR = 12;
 /** Height of the plates above the ground of their floor. */
 export const PLATE = 3;
 const GRAVITY = 25;

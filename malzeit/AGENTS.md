@@ -7,7 +7,7 @@ and HTML, without a game library. Start with `README.md`.
 
 - `src/core/`: what all games share. `tasks.ts` chooses tasks, makes wrong
   answers and grades facts; `save.ts` stores everything under one key;
-  `audio.ts` synthesises music and sounds; `ui.ts`, `paint.ts`, `face.ts`,
+  `audio.ts` synthesises music and sounds, `band.ts` writes bass and drums; `ui.ts`, `paint.ts`, `face.ts`,
   `numpad.ts` and `parts.ts` are small helpers.
 - `src/games/<id>/`: one folder per game with its rules, drawing, styles, tests
   and browser check. `src/main.ts` finds the folders by itself. How to add one:

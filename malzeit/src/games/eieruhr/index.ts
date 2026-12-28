@@ -23,7 +23,8 @@ const SONG: Song = {
     17, null, null, null, 9, null, null, null,
     14, null, 11, null, 7, null, null, null
   ],
-  voice: 'triangle'
+  voice: 'triangle',
+  beat: 'clock'
 };
 
 interface Progress {

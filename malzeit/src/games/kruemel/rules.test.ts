@@ -104,6 +104,8 @@ describe('Krümelklau', () => {
         expect(raid.done, `${l.name} ${seed}`).toBe(true);
         expect(raid.brought).toBe(l.goal);
         expect(raid.washed, `${l.name} ${seed}`).toBe(0);
+        // Straight home is always faster than the cat.
+        expect(raid.caught, `${l.name} ${seed}`).toBe(0);
       }
     });
   });
@@ -119,6 +121,32 @@ describe('Krümelklau', () => {
     raid.aim = { x: 10, y: c.y > 5 ? 1 : 12 };
     for (let n = 0; n < 60 * (raid.level.calm + FLOOD + 1); n++) raid.step();
     expect(raid.washed).toBe(1);
+  });
+
+  it('lets the cat catch whoever dawdles, but not in the nest or a cup', () => {
+    const steal = (): Raid => {
+      const { raid } = start(1, 6);
+      const b = raid.biscuits.find(x => x.value === raid.task.result)!;
+      raid.x = b.x;
+      raid.y = b.y;
+      raid.step();
+      expect(raid.cat.mood).toBe('wakes');
+      return raid;
+    };
+    const slow = steal();
+    for (let n = 0; n < 60 * 10; n++) slow.step();
+    expect(slow.caught).toBe(1);
+    expect(slow.carrying).toBeNull();
+    expect(
+      slow.biscuits.some(b => !b.gone && b.value === slow.task.result)
+    ).toBe(true);
+    expect(slow.cat.mood).toMatch(/returns|sleeps/);
+    const hidden = steal();
+    Object.assign(hidden, hidden.cups[0]!);
+    for (let n = 0; n < 60 * 10; n++) hidden.step();
+    expect(hidden.caught).toBe(0);
+    expect(hidden.carrying).not.toBeNull();
+    expect(hidden.cat.mood).toBe('sleeps');
   });
 
   it('counts a mistake once and lets the right biscuit follow', () => {

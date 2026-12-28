@@ -10,7 +10,7 @@ import { THEMES, View } from './view.ts';
 import './style.css';
 
 const SONG: Song = {
-  bpm: 132,
+  bpm: 118,
   chords: [
     [3, 7, 10],
     [3, 7, 10],
@@ -88,7 +88,8 @@ const SONG: Song = {
     null,
     null
   ],
-  voice: 'triangle'
+  voice: 'triangle',
+  beat: 'groove'
 };
 
 interface Progress {
@@ -495,13 +496,22 @@ function mount(root: HTMLElement, app: App): () => void {
       i =>
         !i.gone &&
         !known.has(i.kind) &&
-        (i.kind === 'low' || i.kind === 'high') &&
+        i.lane === run.lane &&
+        (i.kind === 'low' ||
+          i.kind === 'high' ||
+          (i.kind === 'cake' && i.ramp)) &&
         i.z > run.dist &&
         i.z < run.dist + run.speed * 1.6
     );
     if (!next) return;
     known.add(next.kind);
-    say(next.kind === 'low' ? '↑ Spring drüber!' : '↓ Mach dich platt!');
+    say(
+      next.kind === 'low'
+        ? '↑ Spring drüber!'
+        : next.kind === 'high'
+          ? '↓ Mach dich platt!'
+          : 'Über das Brett geht es auf den Kuchen!'
+    );
   }
   function react(): void {
     for (const e of run.events.splice(0)) {
@@ -559,6 +569,12 @@ function mount(root: HTMLElement, app: App): () => void {
           break;
         case 'land':
           view.land();
+          break;
+        case 'climb':
+          audio.whoosh();
+          break;
+        case 'bonk':
+          audio.squash();
           break;
         case 'jump':
           audio.jump();

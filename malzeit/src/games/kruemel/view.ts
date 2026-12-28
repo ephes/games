@@ -10,7 +10,9 @@ import {
 } from '../../core/paint.ts';
 import {
   type Beetle,
+  type Cat,
   CUP,
+  CUSHION,
   H,
   NEST,
   type Raid,
@@ -299,6 +301,179 @@ function beetle(c: Ctx, b: Beetle, time: number): void {
   c.restore();
 }
 
+function cushion(c: Ctx): void {
+  c.save();
+  c.translate(CUSHION.x, CUSHION.y);
+  c.fillStyle = 'rgba(58, 31, 61, 0.2)';
+  box(c, -1.95, -1.55, 4.1, 3.5, 1);
+  c.fill();
+  c.fillStyle = '#8b5fa3';
+  box(c, -2, -1.7, 4, 3.4, 1);
+  c.fill();
+  c.fillStyle = '#a57abb';
+  box(c, -1.65, -1.4, 3.3, 2.7, 0.8);
+  c.fill();
+  c.fillStyle = '#ffd36b';
+  for (const x of [-1.85, 1.85])
+    for (const y of [-1.5, 1.5]) {
+      circle(c, x, y, 0.24);
+      c.fill();
+    }
+  c.restore();
+}
+
+/** The cat Mops from above, curled up or on its feet. */
+function cat(c: Ctx, k: Cat, time: number): void {
+  const fur = '#e8954a';
+  const dark = '#c26d2b';
+  const pale = '#fff0d6';
+  c.save();
+  c.translate(k.x, k.y);
+  c.lineCap = 'round';
+  const head = (awake: boolean): void => {
+    for (const s of [-1, 1]) {
+      c.fillStyle = fur;
+      poly(c, -0.35, s * 0.72, 0.5, s * 0.5, -0.45, s * 0.15);
+      c.fill();
+      c.fillStyle = '#f7b9a8';
+      poly(c, -0.24, s * 0.58, 0.2, s * 0.48, -0.28, s * 0.3);
+      c.fill();
+    }
+    c.fillStyle = fur;
+    circle(c, 0.15, 0, 0.66);
+    c.fill();
+    c.fillStyle = pale;
+    oval(c, 0.52, 0, 0.27, 0.34);
+    c.fill();
+    c.fillStyle = '#d8605a';
+    circle(c, 0.72, 0, 0.09);
+    c.fill();
+    c.strokeStyle = dark;
+    c.lineWidth = 0.09;
+    for (const y of [-0.18, 0, 0.18]) {
+      c.beginPath();
+      c.moveTo(-0.4, y);
+      c.lineTo(-0.12, y * 0.8);
+      c.stroke();
+    }
+    c.strokeStyle = 'rgba(255, 250, 240, 0.9)';
+    c.lineWidth = 0.04;
+    for (const s of [-1, 1])
+      for (const a of [0.15, 0.4]) {
+        c.beginPath();
+        c.moveTo(0.55, s * 0.25);
+        c.lineTo(0.75 - a * 0.6, s * (0.95 + a * 0.2));
+        c.stroke();
+      }
+    for (const s of [-1, 1]) {
+      if (awake) {
+        c.fillStyle = '#f4f7b8';
+        circle(c, 0.33, s * 0.3, 0.17);
+        c.fill();
+        c.fillStyle = INK;
+        oval(c, 0.38, s * 0.3, 0.12, 0.07);
+        c.fill();
+      } else {
+        c.strokeStyle = INK;
+        c.lineWidth = 0.07;
+        c.beginPath();
+        c.arc(0.27, s * 0.3, 0.14, -1.2, 1.2);
+        c.stroke();
+      }
+    }
+  };
+  if (k.mood === 'sleeps' || k.mood === 'wakes') {
+    const up = k.mood === 'wakes';
+    const breath = 1 + Math.sin(time * (up ? 9 : 1.8)) * (up ? 0.012 : 0.03);
+    c.fillStyle = 'rgba(58, 31, 61, 0.2)';
+    oval(c, 0.08, 0.16, 1.5, 1.24);
+    c.fill();
+    c.save();
+    c.scale(breath, breath);
+    c.fillStyle = fur;
+    oval(c, 0, 0, 1.45, 1.18);
+    c.fill();
+    c.strokeStyle = dark;
+    c.lineWidth = 0.17;
+    for (const a of [3.5, 3.9, 4.3, 4.7, 5.1]) {
+      c.beginPath();
+      c.moveTo(Math.cos(a) * 0.85, Math.sin(a) * 0.68);
+      c.lineTo(Math.cos(a) * 1.3, Math.sin(a) * 1.04);
+      c.stroke();
+    }
+    c.strokeStyle = dark;
+    c.lineWidth = 0.42;
+    c.beginPath();
+    c.arc(0, 0.05, 1.12, 0.5, up ? 1.9 + Math.sin(time * 12) * 0.3 : 2.5);
+    c.stroke();
+    c.restore();
+    c.save();
+    c.translate(-0.35, 0.3);
+    c.rotate(Math.PI / 2 + (up ? Math.sin(time * 7) * 0.12 : 0));
+    head(up);
+    c.restore();
+    if (up)
+      label(c, '!', 1.5, -1.5 - Math.sin(time * 14) * 0.12, 1.7, '#d8402f');
+    else
+      for (let i = 0; i < 3; i++) {
+        const q = (time * 0.35 + i / 3) % 1;
+        c.globalAlpha = Math.sin(q * Math.PI) * 0.8;
+        label(
+          c,
+          'z',
+          1 + q * 1.1 + Math.sin(q * 6) * 0.15,
+          -0.9 - q * 1.3,
+          0.5 + q * 0.5,
+          INK
+        );
+      }
+    c.restore();
+    return;
+  }
+  const run = time * (k.mood === 'hunts' ? 15 : 9);
+  c.rotate(k.turn);
+  c.fillStyle = 'rgba(58, 31, 61, 0.2)';
+  oval(c, -0.6, 0.14, 1.6, 0.72);
+  c.fill();
+  c.strokeStyle = dark;
+  c.lineWidth = 0.3;
+  c.beginPath();
+  c.moveTo(-1.8, 0);
+  c.bezierCurveTo(
+    -2.4,
+    Math.sin(run * 0.5) * 0.5,
+    -2.8,
+    -Math.sin(run * 0.5) * 0.7,
+    -3.2,
+    Math.sin(run * 0.5) * 0.6
+  );
+  c.stroke();
+  c.fillStyle = pale;
+  for (const [x, s, o] of [
+    [0.25, -1, 0],
+    [0.25, 1, Math.PI],
+    [-1.45, -1, Math.PI],
+    [-1.45, 1, 0]
+  ] as const) {
+    oval(c, x + Math.sin(run + o) * 0.38, s * 0.5, 0.34, 0.2);
+    c.fill();
+  }
+  c.fillStyle = fur;
+  oval(c, -0.75, 0, 1.25, 0.6 + Math.abs(Math.sin(run)) * 0.05);
+  c.fill();
+  c.strokeStyle = dark;
+  c.lineWidth = 0.17;
+  for (const x of [-1.5, -1.1, -0.7, -0.3]) {
+    c.beginPath();
+    c.moveTo(x, -0.44);
+    c.quadraticCurveTo(x + 0.12, 0, x, 0.44);
+    c.stroke();
+  }
+  c.translate(0.6, 0);
+  head(true);
+  c.restore();
+}
+
 interface Bit extends Spot {
   vx: number;
   vy: number;
@@ -376,6 +551,7 @@ export class View {
     this.meadow(c);
     this.cloth(c);
     this.nest(c, raid);
+    cushion(c);
     for (const g of raid.grains) this.grain(c, g);
 
     this.crowd(c, raid);
@@ -399,14 +575,16 @@ export class View {
       c.restore();
     }
     for (const b of raid.beetles) beetle(c, b, this.time);
+    if (raid.cat.mood === 'sleeps') cat(c, raid.cat, this.time);
     this.leader(c, raid);
+    if (raid.cat.mood !== 'sleeps') cat(c, raid.cat, this.time);
     this.wave(c, raid);
     for (const p of raid.cups) this.cup(c, p, raid);
     this.bits = this.bits.filter(b => (b.life -= 0.025) > 0);
     for (const b of this.bits) {
       b.x += b.vx / 60;
       b.y += b.vy / 60;
-      c.globalAlpha = Math.min(1, b.life * 2);
+      c.globalAlpha = Math.max(0, Math.min(1, b.life * 2));
       c.fillStyle = b.color;
       circle(c, b.x, b.y, 0.16);
       c.fill();
@@ -415,6 +593,7 @@ export class View {
     if (this.night) this.dark(c, raid);
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.pointers(c, raid);
+    this.danger(c, raid);
   }
 
   private meadow(c: Ctx): void {
@@ -666,6 +845,36 @@ export class View {
     g.addColorStop(1, 'rgba(24, 20, 70, 0.5)');
     c.fillStyle = g;
     c.fillRect(this.left, this.top, this.w / this.u, this.h / this.u);
+  }
+
+  /** Points at the hunting cat while it is above the picture. */
+  private danger(c: Ctx, raid: Raid): void {
+    const y = (raid.cat.y - this.top) * this.u;
+    if (raid.cat.mood !== 'hunts' || y > this.head - this.u) return;
+    const x = Math.max(
+      34,
+      Math.min(this.w - 34, (raid.cat.x - this.left) * this.u)
+    );
+    c.save();
+    c.translate(x, this.head + 24);
+    c.fillStyle = '#d8402f';
+    poly(c, -11, -12, 0, -26, 11, -12);
+    c.fill();
+    circle(c, 0, 4, 19 + Math.sin(this.time * 10) * 1.5);
+    c.fill();
+    c.fillStyle = '#e8954a';
+    for (const s of [-1, 1]) {
+      poly(c, s * 11, -8, s * 10, 4, s * 2, -3);
+      c.fill();
+    }
+    circle(c, 0, 5, 11);
+    c.fill();
+    c.fillStyle = INK;
+    for (const s of [-1, 1]) {
+      circle(c, s * 4, 4, 1.9);
+      c.fill();
+    }
+    c.restore();
   }
 
   /** Numbers at the edge for biscuits outside the picture. */

@@ -8,7 +8,7 @@ import { View, zoneOf } from './view.ts';
 import './style.css';
 
 const SONG: Song = {
-  bpm: 118,
+  bpm: 132,
   chords: [
     [0, 4, 7],
     [5, 9, 12],
@@ -30,7 +30,8 @@ const SONG: Song = {
     14, null, 17, null, 19, null, 23, null,
     24, null, 19, null, 12, null, null, null
   ],
-  voice: 'triangle'
+  voice: 'triangle',
+  beat: 'bounce'
 };
 
 interface Progress {

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { type Facts, grade, Trainer } from '../../core/tasks.ts';
-import { type Event, type Item, type Lane, type Mode, Run } from './sim.ts';
+import {
+  CAKE,
+  type Event,
+  type Item,
+  type Lane,
+  type Mode,
+  RAMP,
+  Run
+} from './sim.ts';
 import { seeded } from '../../../tests/seeded.ts';
 
 function start(mode: Mode, seed: number): { run: Run; trainer: Trainer } {
@@ -31,6 +39,23 @@ function play(
     );
     const z = Math.min(...ahead.map(i => i.z));
     const row = ahead.filter(i => i.z === z);
+    // A cake without a board is a wall, from a little before its front on.
+    const wall = (l: Lane): boolean =>
+      [0, 0.35, 0.7].some(s => {
+        const high = run.under(l, s * run.speed);
+        return (
+          high === CAKE && run.y < CAKE - 0.4 && run.under(l, 0) - run.y <= 0
+        );
+      }) || run.under(l) - run.y > 0.4;
+    const ramp = (l: Lane): boolean =>
+      run.items.some(
+        i =>
+          i.kind === 'cake' &&
+          i.lane === l &&
+          i.ramp &&
+          i.z < run.dist + run.speed * 0.8 &&
+          i.z + RAMP > run.dist - 1
+      );
     const gate = run.gate;
     if (gate && gate.z < z) {
       if (last !== gate) {
@@ -41,7 +66,7 @@ function play(
     } else if (row.length) {
       const at = (l: Lane): Item | undefined => row.find(i => i.lane === l);
       const cost = (l: Lane): number =>
-        at(l)?.kind === 'block'
+        at(l)?.kind === 'block' || (wall(l) && !ramp(l))
           ? 99
           : (at(l) ? 0.5 : 0) + Math.abs(l - run.lane);
       plan = ([-1, 0, 1] as Lane[]).sort((a, b) => cost(a) - cost(b))[0]!;
@@ -52,6 +77,8 @@ function play(
         if (here.kind === 'high' && secs < 0.25 && run.flat === 0) run.down();
       }
     }
+    if (!gate && wall(run.lane) && !ramp(run.lane) && run.under(run.lane) === 0)
+      plan = ([0, -1, 1] as Lane[]).find(l => !wall(l) || ramp(l)) ?? plan;
     if (plan !== run.lane && n % 6 === 0) run.steer(plan > run.lane ? 1 : -1);
     run.step();
     seen.push(...run.events.splice(0));
@@ -76,9 +103,8 @@ describe('Rolle, Kloß!', () => {
         const events = play(run, () => true, 60 * 240);
         const hits = events.filter(e => e.is === 'hit');
         expect(hits, `${mode} ${seed}`).toEqual([]);
-        // Tasks in four minutes without ever using full speed: the relaxed
-        // mode gives eleven seconds for a new task, so about four a minute, the quick one about five.
-        expect(run.solved).toBeGreaterThanOrEqual(mode === 'flott' ? 18 : 14);
+        // Tasks in four minutes without ever using full speed.
+        expect(run.solved).toBeGreaterThanOrEqual(mode === 'flott' ? 18 : 16);
       }
   });
 
@@ -134,5 +160,62 @@ describe('Rolle, Kloß!', () => {
     for (let n = 0; n < 60 * 60 && run.shield; n++) run.step();
     expect(run.shield).toBe(false);
     expect(run.hearts).toBe(3);
+  });
+
+  describe('cakes', () => {
+    /** Only one cake, right ahead in the middle lane. */
+    function cake(ramp: boolean): Run {
+      const { run } = start('flott', 3);
+      run.items = [
+        {
+          kind: 'cake',
+          z: run.dist + 6,
+          lane: 0,
+          y: 0,
+          look: 0,
+          gone: false,
+          len: 20,
+          ramp
+        }
+      ];
+      return run;
+    }
+    const roll = (run: Run, secs: number): void => {
+      for (let n = 0; n < secs * 60; n++) run.step();
+    };
+
+    it('are climbed over a board and left again at the end', () => {
+      const run = cake(true);
+      roll(run, 1);
+      expect(run.y).toBe(CAKE);
+      roll(run, 2);
+      expect(run.y).toBe(0);
+      expect(run.hearts).toBe(3);
+    });
+
+    it('can be reached with a jump', () => {
+      const run = cake(false);
+      roll(run, 0.28);
+      run.up();
+      roll(run, 0.8);
+      expect(run.y).toBe(CAKE);
+      expect(run.hearts).toBe(3);
+    });
+
+    it('hurt once when hit in front', () => {
+      const run = cake(false);
+      roll(run, 3);
+      expect(run.hearts).toBe(2);
+    });
+
+    it('are a wall from the side', () => {
+      const run = cake(false);
+      run.steer(1);
+      roll(run, 1);
+      run.steer(-1);
+      expect(run.lane).toBe(1);
+      expect(run.hearts).toBe(3);
+      expect(run.events.some(e => e.is === 'bonk')).toBe(true);
+    });
   });
 });

@@ -21,9 +21,11 @@ describe('Naschgarten', () => {
     expect(g.harvest(x, 0, T + 1000, true)).toBe(0);
     expect(g.harvest(x, 0, T + 15_000, true)).toBe(42);
     expect(x.stock.radies).toBe(42);
+    expect(x.coins).toBe(3);
     expect(x.beds[0]).toBeNull();
     g.plant(x, 1, 'radies', { a: 3, b: 3 }, T);
     expect(g.harvest(x, 1, T + 15_000, false)).toBe(5);
+    expect(x.coins).toBe(3);
   });
 
   it('reads a watered bed back exactly as it was stored', () => {
@@ -42,6 +44,17 @@ describe('Naschgarten', () => {
     g.water(x, 0, now);
     expect(x.beds[0]!.ripe - now).toBeCloseTo(rest * 0.55);
     expect(g.growth(x.beds[0]!, now)).toBeGreaterThan(before);
+  });
+
+  it('lets rain help what grows, and only that', () => {
+    const x = empty();
+    expect(g.rain(x, T)).toBe(false);
+    g.plant(x, 0, 'radies', { a: 2, b: 2 }, T);
+    g.plant(x, 1, 'moehre', { a: 2, b: 2 }, T);
+    const now = T + 16_000;
+    expect(g.rain(x, now)).toBe(true);
+    expect(x.beds[0]!.ripe).toBe(T + 15_000);
+    expect(x.beds[1]!.ripe - now).toBe(5850);
   });
 
   it('sells only what is there', () => {

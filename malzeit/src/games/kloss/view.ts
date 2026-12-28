@@ -8,7 +8,7 @@ import {
   poly,
   TAU
 } from '../../core/paint.ts';
-import { type Item, LANE, type Run, VIEW } from './sim.ts';
+import { CAKE, type Item, LANE, RAMP, type Run, VIEW } from './sim.ts';
 import type { Face } from '../../core/face.ts';
 import type { Skin } from './skins.ts';
 import * as t from './things.ts';
@@ -68,6 +68,17 @@ export const THEMES: Theme[] = [
 ];
 
 const BACK = 5.6;
+/** Crust, crumb and icing of the cakes. */
+const CAKES = [
+  ['#8a5230', '#b9774a', '#f2a0b4'],
+  ['#c98a45', '#f2cf8a', '#fff3dc'],
+  ['#5f3524', '#8b5638', '#8fc4cf'],
+  ['#b5653a', '#e39a5c', '#c8dd8a']
+] as const;
+/** Two cakes next to each other never look alike. */
+const flavour = (i: Item): number => (i.look % 2) * 2 + (i.ramp ? 1 : 0);
+/** Length of a slice of cake. */
+const SLICE = 1.6;
 
 interface Bit {
   x: number;
@@ -352,13 +363,156 @@ export class View {
     c.fillRect(-20, top - 2, this.w + 40, y1 - top + 2);
   }
 
+  /**
+   * A cake in slices from the far end to the near one, so that everything
+   * else can be sorted in between.
+   */
+  private cake(
+    c: Ctx,
+    i: Item,
+    run: Run,
+    camX: number,
+    list: { z: number; draw: () => void }[]
+  ): void {
+    const near = 1.3;
+    const mid = i.lane * LANE;
+    const [crust, side, icing] = CAKES[flavour(i)]!;
+    const front = i.z + (i.ramp ? RAMP : 0);
+    const corner = (x: number, z: number, y: number): [number, number] => {
+      const [px, py, s] = this.at(x, z - run.dist + BACK, camX);
+      return [px, py - y * s];
+    };
+    const quad = (color: string, ...p: [number, number][]): void => {
+      c.fillStyle = color;
+      poly(c, ...p.flat());
+      c.fill();
+    };
+    const shown = (z: number): number =>
+      Math.min(1, Math.max(0, (VIEW + BACK - (z - run.dist + BACK)) / 14));
+    const from = run.dist - BACK + near;
+    const l = mid - 0.94;
+    const r = mid + 0.94;
+    for (let z = front, n = 0; z < i.z + i.len; z += SLICE, n++) {
+      const z0 = Math.max(z, from);
+      const z1 = Math.min(z + SLICE, i.z + i.len);
+      if (z1 <= from || z0 > run.dist + VIEW) continue;
+      list.push({
+        z: z1,
+        draw: () => {
+          c.globalAlpha = shown(z0);
+          // The side that faces the camera.
+          const x = camX < mid ? l : r;
+          const look = n % 2 ? side : crust;
+          quad(
+            look,
+            corner(x, z0, 0),
+            corner(x, z1, 0),
+            corner(x, z1, CAKE),
+            corner(x, z0, CAKE)
+          );
+          if (z >= from && n === 0) {
+            quad(
+              crust,
+              corner(l, z0, 0),
+              corner(r, z0, 0),
+              corner(r, z0, CAKE),
+              corner(l, z0, CAKE)
+            );
+            // The filling.
+            quad(
+              side,
+              corner(l + 0.14, z0, 0.14),
+              corner(r - 0.14, z0, 0.14),
+              corner(r - 0.14, z0, CAKE - 0.24),
+              corner(l + 0.14, z0, CAKE - 0.24)
+            );
+            quad(
+              icing,
+              corner(l + 0.14, z0, 0.5),
+              corner(r - 0.14, z0, 0.5),
+              corner(r - 0.14, z0, 0.68),
+              corner(l + 0.14, z0, 0.68)
+            );
+            // Icing runs down in front.
+            c.fillStyle = icing;
+            for (let k = 0; k < 5; k++) {
+              const [px, py] = corner(l + 0.19 + k * 0.375, z0, CAKE);
+              const s = this.f / (z0 - run.dist + BACK);
+              box(
+                c,
+                px - 0.19 * s,
+                py - 0.02 * s,
+                0.38 * s,
+                (0.26 + hash(k + i.look) * 0.24) * s,
+                0.17 * s
+              );
+              c.fill();
+            }
+          }
+          quad(
+            icing,
+            corner(l, z0, CAKE),
+            corner(r, z0, CAKE),
+            corner(r, z1, CAKE),
+            corner(l, z1, CAKE)
+          );
+          // Each slice has its line and two sprinkles.
+          quad(
+            'rgba(255, 255, 255, 0.4)',
+            corner(l, z1 - 0.12, CAKE),
+            corner(r, z1 - 0.12, CAKE),
+            corner(r, z1, CAKE),
+            corner(l, z1, CAKE)
+          );
+          c.globalAlpha = 1;
+        }
+      });
+    }
+    if (!i.ramp || front <= from) return;
+    // A breadboard leads up.
+    const z0 = Math.max(i.z, from);
+    const high = (z: number): number => (CAKE * (z - i.z)) / RAMP;
+    list.push({
+      z: front,
+      draw: () => {
+        c.globalAlpha = shown(z0);
+        const x = camX < mid ? l : r;
+        quad(
+          'rgba(58, 31, 61, 0.35)',
+          corner(x, z0, 0),
+          corner(x, front, 0),
+          corner(x, front, CAKE)
+        );
+        const n = 6;
+        for (let k = 0; k < n; k++) {
+          const a = z0 + ((front - z0) * k) / n;
+          const b = z0 + ((front - z0) * (k + 1)) / n;
+          quad(
+            k % 2 ? '#e8b878' : '#d99f5a',
+            corner(l + 0.06, a, high(a)),
+            corner(r - 0.06, a, high(a)),
+            corner(r - 0.06, b, high(b)),
+            corner(l + 0.06, b, high(b))
+          );
+        }
+        c.globalAlpha = 1;
+      }
+    });
+  }
+
   private things(c: Ctx, theme: Theme, run: Run, camX: number): void {
     const list: { z: number; draw: () => void }[] = [];
-    const put = (x: number, z: number, y: number, draw: () => void): void => {
+    const put = (
+      x: number,
+      z: number,
+      y: number,
+      draw: () => void,
+      order = z
+    ): void => {
       const d = z - run.dist + BACK;
       if (d < 1.1 || d > VIEW + BACK) return;
       list.push({
-        z,
+        z: order,
         draw: () => {
           const [px, py, s] = this.at(x, d, camX);
           c.save();
@@ -372,13 +526,13 @@ export class View {
     };
 
     // Things along the edge of the table, always the same ones at a place.
-    const step = 6;
+    const step = 4.2;
     const start = Math.floor((run.dist - BACK) / step);
     for (let i = start; i < start + (VIEW + 12) / step; i++)
       for (const side of [-1, 1]) {
         const h = hash(i * 2 + side + 0.5);
-        if (h < 0.24) continue;
-        const x = side * (5 + hash(i + side * 9) * 3.4);
+        if (h < 0.16) continue;
+        const x = side * (4.7 + hash(i + side * 9) * 2.6);
         put(x, i * step + hash(i * 3 + side) * 3, 0, () =>
           sideThing(c, Math.floor(h * 97), theme, this.time)
         );
@@ -388,6 +542,9 @@ export class View {
       if (i.gone) continue;
       const x = i.lane * LANE;
       switch (i.kind) {
+        case 'cake':
+          this.cake(c, i, run, camX, list);
+          break;
         case 'block':
           put(x, i.z, 0, () =>
             i.look % 3 === 0
@@ -426,20 +583,28 @@ export class View {
     }
 
     const gate = run.gate;
+    // Large and apart while still far away, so that they can be read as soon
+    // as the task is there; they close in on their lanes.
+    const far = gate ? Math.min(gate.z, run.dist + VIEW - 14) : 0;
+    const grow = Math.max(1, (far - run.dist + BACK) / 11.5);
     if (gate)
       gate.answers.forEach((v, n) =>
-        put((n - 1) * LANE, gate.z, 0, () => {
-          // Large while still far away, so that they can be read early.
-          const d = gate.z - run.dist + BACK;
-          const grow = 1 + Math.max(0, Math.min(0.5, (d - 12) / 60));
-          c.scale(grow, grow);
-          t.plate(
-            c,
-            String(v),
-            theme.rim,
-            n === run.lane + 1 ? 0.35 + Math.sin(this.time * 6) * 0.15 : 0
-          );
-        })
+        // In front of everything but the dumpling.
+        put(
+          (n - 1) * LANE * grow,
+          far,
+          0,
+          () => {
+            c.scale(grow, grow);
+            t.plate(
+              c,
+              String(v),
+              theme.rim,
+              n === run.lane + 1 ? 0.35 + Math.sin(this.time * 6) * 0.15 : 0
+            );
+          },
+          run.dist + 0.01
+        )
       );
     this.passed = this.passed.filter(p => p.z > run.dist - 4);
     for (const p of this.passed)
@@ -464,7 +629,11 @@ export class View {
       f.turn += 0.16 * Math.sign(f.vx);
       put(f.x, run.dist + 0.6, f.y, () => {
         c.rotate(f.turn);
-        if (f.item.kind === 'low') t.cucumber(c, Math.floor(f.item.z));
+        if (f.item.kind === 'cake') {
+          c.fillStyle = CAKES[flavour(f.item)]![2];
+          box(c, -0.95, -CAKE, 1.9, CAKE, 0.2);
+          c.fill();
+        } else if (f.item.kind === 'low') t.cucumber(c, Math.floor(f.item.z));
         else if (f.item.kind === 'high') t.spoon(c, f.item.lane);
         else if (f.item.look % 3 === 0) t.mill(c);
         else if (f.item.look % 3 === 1) t.jam(c, f.item.look >> 1);
@@ -479,7 +648,11 @@ export class View {
 
   private player(c: Ctx, run: Run): void {
     c.globalAlpha = 1;
-    t.shadow(c, 0.72 / (1 + run.y * 0.5), 0.34 / (1 + run.y * 0.4));
+    const up = run.y - run.floor;
+    c.save();
+    c.translate(0, -run.floor);
+    t.shadow(c, 0.72 / (1 + up * 0.5), 0.34 / (1 + up * 0.4));
+    c.restore();
     if (run.gate?.boost) {
       c.strokeStyle = 'rgba(255, 255, 255, 0.8)';
       c.lineWidth = 0.05;
@@ -502,10 +675,11 @@ export class View {
     )
       c.globalAlpha = 0.45;
     c.translate(0, -run.y);
-    const flat = run.flat > 0 && run.y < 0.3 ? 1 : this.squeeze * 0.45;
+    const flat = run.flat > 0 && up < 0.3 ? 1 : this.squeeze * 0.45;
     const near = run.items.some(
       i =>
         i.kind !== 'pea' &&
+        i.kind !== 'cake' &&
         i.lane === run.lane &&
         !i.gone &&
         i.z > run.dist &&
@@ -516,7 +690,7 @@ export class View {
         ? 'taumelt'
         : this.cheer > 0 || run.gate?.boost
           ? 'jubelt'
-          : near || run.y > 0
+          : near || up > 0.05
             ? 'staunt'
             : 'froh';
     t.dumpling(c, 0.72, {
@@ -570,10 +744,10 @@ export class View {
       c.translate(b.x, b.y);
       c.fillStyle = b.color;
       if (b.steam) {
-        c.globalAlpha = b.life * 0.22;
+        c.globalAlpha = Math.max(0, b.life) * 0.22;
         circle(c, 0, 0, b.size * (2.2 - b.life));
       } else {
-        c.globalAlpha = Math.min(1, b.life * 2);
+        c.globalAlpha = Math.max(0, Math.min(1, b.life * 2));
         c.rotate(b.turn);
         box(c, -b.size, -b.size * 0.6, b.size * 2, b.size * 1.2, b.size * 0.3);
       }

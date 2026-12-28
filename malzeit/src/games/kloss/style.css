@@ -51,3 +51,10 @@
     grid-column: 2;
   }
 }
+/* The answers come from the horizon, right below the task. */
+.kloss .note {
+  position: absolute;
+  right: 0;
+  bottom: calc(12px + var(--unten));
+  left: 0;
+}

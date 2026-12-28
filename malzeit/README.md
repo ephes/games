@@ -23,10 +23,10 @@ and the tablecloth at the bottom of the page shows what is already known.
 
 | Game         | What to do                                                              | Finger                           | Keyboard                    |
 | ------------ | ----------------------------------------------------------------------- | -------------------------------- | --------------------------- |
-| Rolle, Kloß! | A dumpling rolls along a table; take the plate with the right result    | Swipe                            | Arrow keys                  |
-| Naschgarten  | Sow beds in rows, water them, count the harvest, sell it, buy more      | Tap                              | 1 to 6 for the beds, digits |
+| Rolle, Kloß! | A dumpling rolls along a table and over cakes; take the right plate     | Swipe                            | Arrow keys                  |
+| Naschgarten  | Sow beds in rows, water them or wait for rain, count, sell, buy more    | Tap                              | 1 to 6 for the beds, digits |
 | Popcorn      | Bounce from the pot to the moon; the right plate throws you a floor up  | Tap a plate, then hold and steer | Left and right, up to jump  |
-| Krümelklau   | Lead ants to the right biscuit and home before the lemonade comes       | Tap where to walk, or drag       | Arrow keys                  |
+| Krümelklau   | Lead ants to the right biscuit and home, away from cat and lemonade     | Tap where to walk, or drag       | Arrow keys                  |
 | Eieruhr      | As many results as possible in 100 seconds, or a whole table for a seal | Number pad                       | Digits, Enter               |
 
 Escape pauses or goes back. Music and sounds can be switched off on the start

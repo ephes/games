@@ -1,17 +1,13 @@
 /** All sound is synthesised here; there are no audio files. */
 
-export interface Song {
-  /** Beats per minute; a step is an eighth. */
-  bpm: number;
-  /** One chord per bar, as semitones above the root (A3 = 0). */
-  chords: number[][];
-  /** Melody, one entry per eighth; null is a rest. */
-  tune: (number | null)[];
-  /** Plucked, blown or like a music box. */
-  voice: OscillatorType;
-}
+import { bar, type Hit, type Song } from './band.ts';
+
+export type { Song } from './band.ts';
 
 const hz = (semi: number): number => 220 * 2 ** (semi / 12);
+
+/** Loudness of the music next to the sounds. */
+const MUSIC = 0.2;
 
 export class Audio {
   private ctx: AudioContext | null = null;
@@ -19,7 +15,7 @@ export class Audio {
   private musicBus!: GainNode;
   private noise!: AudioBuffer;
   private song: Song | null = null;
-  private step = 0;
+  private bar = 0;
   private nextAt = 0;
   private paused = false;
   music = true;
@@ -58,7 +54,7 @@ export class Audio {
   private level(): void {
     if (!this.ctx) return;
     this.musicBus.gain.setTargetAtTime(
-      !this.music ? 0 : this.paused ? 0.03 : 0.13,
+      !this.music ? 0 : this.paused ? 0.05 : MUSIC,
       this.ctx.currentTime,
       0.1
     );
@@ -79,34 +75,93 @@ export class Audio {
     if (this.song === song) return;
     this.song = song;
     this.paused = false;
-    this.step = 0;
+    this.bar = 0;
     this.nextAt = (this.ctx?.currentTime ?? 0) + 0.15;
     this.level();
   }
 
+  /** Plans bar by bar, a little ahead of time. */
   private schedule(): void {
     const c = this.ctx!;
     const s = this.song;
     if (!s || !this.music || c.state !== 'running') return;
-    const len = 30 / s.bpm;
+    const step = 15 / s.bpm;
     // After a break, start again now instead of catching up.
     if (this.nextAt < c.currentTime - 0.2) this.nextAt = c.currentTime + 0.05;
     while (this.nextAt < c.currentTime + 0.25) {
-      const at = this.nextAt;
-      const i = this.step % 8;
-      const bar = Math.floor(this.step / 8) % s.chords.length;
-      const chord = s.chords[bar]!;
-      if (i === 0) this.tone(hz(chord[0]! - 12), at, len * 3, 'triangle', 1);
-      if (i === 4) this.tone(hz(chord[2]! - 24), at, len * 2, 'triangle', 0.9);
-      if (i === 2 || i === 6)
-        for (const n of chord) this.tone(hz(n), at, len * 0.7, 'triangle', 0.3);
-      if (i % 2 === 1) this.hiss(at, 0.03, 7000, 0.12, this.musicBus);
-      const n = s.tune[this.step % s.tune.length];
-      if (n !== null && n !== undefined)
-        this.tone(hz(n + 12), at, len * 1.6, s.voice, 0.5);
-      this.step++;
-      this.nextAt += len;
+      for (const h of bar(s, this.bar)) this.hit(h, s, step);
+      this.bar++;
+      this.nextAt += step * 16;
     }
+  }
+
+  private hit(h: Hit, s: Song, step: number): void {
+    const at = this.nextAt + h.at * step;
+    const len = h.len * step;
+    const bus = this.musicBus;
+    const f = hz(h.note ?? 0);
+    switch (h.is) {
+      case 'kick':
+        this.tone(160, at, 0.17, 'sine', h.gain * 1.5, 45);
+        this.hiss(at, 0.02, 3000, h.gain * 0.5, bus);
+        break;
+      case 'snare':
+        this.hiss(at, 0.13, 1900, h.gain * 4, bus);
+        this.tone(210, at, 0.08, 'triangle', h.gain * 0.6, 140);
+        break;
+      case 'hat':
+        this.hiss(at, 0.04, 8200, h.gain * 5, bus);
+        break;
+      case 'snap':
+        this.hiss(at, 0.06, 2600, h.gain * 6, bus);
+        break;
+      case 'bass':
+        this.held(f, at, len, 'sawtooth', h.gain, 420, h.from);
+        this.held(f, at, len, 'sine', h.gain * 0.6, 0, h.from);
+        break;
+      case 'pad':
+        this.held(f, at, len, 'triangle', h.gain, 900);
+        break;
+      case 'pluck':
+        this.tone(f, at, Math.max(0.12, len), 'triangle', h.gain);
+        break;
+      default:
+        this.held(f, at, len * 0.92, s.voice, h.gain * 0.5, 2200);
+        this.tone(f, at, len * 1.2, 'triangle', h.gain * 0.6);
+    }
+  }
+
+  /** A note that keeps its loudness, darker the lower `dark` (Hz) is. */
+  private held(
+    f: number,
+    at: number,
+    len: number,
+    type: OscillatorType,
+    gain: number,
+    dark: number,
+    from?: number
+  ): void {
+    const c = this.ctx!;
+    const o = c.createOscillator();
+    const g = c.createGain();
+    const soft = Math.min(0.12, len * 0.25);
+    o.type = type;
+    o.frequency.setValueAtTime(from === undefined ? f : hz(from), at);
+    if (from !== undefined)
+      o.frequency.exponentialRampToValueAtTime(f, at + Math.min(0.12, len / 2));
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(gain, at + Math.min(0.02, soft));
+    g.gain.setValueAtTime(gain, at + len - soft);
+    g.gain.linearRampToValueAtTime(0, at + len);
+    if (dark) {
+      const b = c.createBiquadFilter();
+      b.type = 'lowpass';
+      b.frequency.value = dark;
+      o.connect(b).connect(g);
+    } else o.connect(g);
+    g.connect(this.musicBus);
+    o.start(at);
+    o.stop(at + len + 0.02);
   }
 
   private tone(
@@ -199,8 +254,20 @@ export class Audio {
     if (!this.on) return;
     for (const f of [2100, 3170, 4400]) this.fx(f, 0.3, 'sine', 0.09);
   }
+  meow(): void {
+    if (!this.on) return;
+    this.fx(520, 0.16, 'triangle', 0.3, 880);
+    this.fx(880, 0.4, 'triangle', 0.3, 430, 0.15);
+  }
   whoosh(): void {
     if (this.on) this.hiss(this.ctx!.currentTime, 0.4, 900, 0.5);
+  }
+  /** A shower of some seconds. */
+  rain(secs: number): void {
+    if (!this.on) return;
+    const t = this.ctx!.currentTime;
+    for (let i = 0; i < secs * 2; i++)
+      this.hiss(t + i / 2, 1.1, 2600 + (i % 3) * 700, 0.13);
   }
   pop(): void {
     if (this.on) this.fx(420, 0.07, 'sine', 0.35, 900);

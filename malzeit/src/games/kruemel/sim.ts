@@ -3,7 +3,9 @@ import { choices, type Rnd, type Task } from '../../core/tasks.ts';
 /**
  * The rules of "Krümelklau". Ants steal biscuits from a picnic blanket. The
  * biscuit with the right number has to be carried home; now and then lemonade
- * floods the blanket, and then only the nest and upturned cups are dry.
+ * floods the blanket, and then only the nest and upturned cups are dry. A cat
+ * sleeps on a cushion in the corner; a theft wakes it, and it runs after the
+ * biscuit until the thief is home, below a cup, or it has got the biscuit.
  */
 
 export const DT = 1 / 60;
@@ -11,6 +13,11 @@ export const W = 20;
 export const H = 26;
 export const NEST = { x: W / 2, y: H - 2.2, r: 2 };
 export const CUP = 1.5;
+export const CUSHION = { x: W - 3, y: 5.8 };
+/** So close the cat catches the thief. */
+const PAW = 1.5;
+/** So long after turning back it still runs out again for a thief. */
+const CALM = 5;
 /** Seconds the lemonade needs across the blanket. */
 export const FLOOD = 2.8;
 /** Seconds of warning before it comes. */
@@ -25,6 +32,10 @@ export interface Level {
   calm: number;
   things: number;
   beetles: number;
+  /** Metres a second of the cat; a thief with a biscuit makes 5.6. */
+  cat: number;
+  /** Seconds it needs to wake up. */
+  sleepy: number;
 }
 export const LEVELS: Level[] = [
   {
@@ -33,16 +44,29 @@ export const LEVELS: Level[] = [
     answers: 3,
     calm: 26,
     things: 2,
-    beetles: 0
+    beetles: 0,
+    cat: 3.6,
+    sleepy: 2.4
   },
-  { name: 'Am Badesee', goal: 8, answers: 4, calm: 24, things: 4, beetles: 0 },
+  {
+    name: 'Am Badesee',
+    goal: 8,
+    answers: 4,
+    calm: 24,
+    things: 4,
+    beetles: 0,
+    cat: 4.1,
+    sleepy: 2
+  },
   {
     name: 'Unterm Kirschbaum',
     goal: 10,
     answers: 4,
     calm: 22,
     things: 5,
-    beetles: 1
+    beetles: 1,
+    cat: 4.5,
+    sleepy: 1.7
   },
   {
     name: 'Geburtstags\u00adfest',
@@ -50,7 +74,9 @@ export const LEVELS: Level[] = [
     answers: 5,
     calm: 20,
     things: 6,
-    beetles: 2
+    beetles: 2,
+    cat: 4.8,
+    sleepy: 1.5
   },
   {
     name: 'Mondschein\u00adpicknick',
@@ -58,7 +84,9 @@ export const LEVELS: Level[] = [
     answers: 5,
     calm: 18,
     things: 7,
-    beetles: 3
+    beetles: 3,
+    cat: 5.1,
+    sleepy: 1.3
   }
 ];
 
@@ -82,12 +110,28 @@ export interface Beetle extends Spot {
   phase: number;
   turn: number;
 }
+export interface Cat extends Spot {
+  mood: 'sleeps' | 'wakes' | 'hunts' | 'returns';
+  /** Seconds in this mood. */
+  since: number;
+  turn: number;
+}
 export type Event =
   | { is: 'task'; task: Task }
   | { is: 'pick'; clean: boolean }
   | { is: 'wrong'; task: Task; at: Spot }
   | { is: 'home'; clean: boolean; brought: number }
-  | { is: 'sugar' | 'warn' | 'flood' | 'washed' | 'bump' | 'done' };
+  | {
+      is:
+        | 'sugar'
+        | 'warn'
+        | 'flood'
+        | 'washed'
+        | 'bump'
+        | 'cat'
+        | 'caught'
+        | 'done';
+    };
 
 export interface Teacher {
   next(): Task;
@@ -119,6 +163,7 @@ export class Raid {
   brought = 0;
   mistakes = 0;
   washed = 0;
+  caught = 0;
   sugar = 0;
   carrying: Biscuit | null = null;
   task!: Task;
@@ -131,6 +176,7 @@ export class Raid {
   things: Thing[] = [];
   grains: Spot[] = [];
   beetles: Beetle[] = [];
+  cat: Cat = { ...CUSHION, mood: 'sleeps', since: 0, turn: Math.PI / 2 };
   /** Seconds until the next flood; below zero it is running. */
   flood: number;
   /** Cannot walk for this long. */
@@ -157,6 +203,7 @@ export class Raid {
   private free(p: Spot, gap: number): boolean {
     return (
       dist(p, NEST) > NEST.r + 2 &&
+      dist(p, CUSHION) > 2 + gap &&
       this.cups.every(c => dist(p, c) > CUP + gap) &&
       this.things.every(t => dist(p, t) > t.r + gap) &&
       this.biscuits.every(b => dist(p, b) > 1.6 + gap)
@@ -178,9 +225,9 @@ export class Raid {
     // One cup in each part of the blanket, so that none is ever far away.
     for (const [x, y] of [
       [5, 6],
-      [15, 8.5],
+      [15, 11],
       [6, 14.5],
-      [14.5, 17]
+      [14.5, 18.4]
     ] as const)
       this.cups.push({
         x: x + (this.rnd() - 0.5) * 3,
@@ -248,16 +295,11 @@ export class Raid {
       b.x = x;
       b.y = y;
       if (this.dizzy <= 0 && dist(this, b) < 1.25 && !this.dry) {
-        this.dizzy = 1;
-        this.drop();
-        const a = Math.atan2(this.y - b.y, this.x - b.x);
-        this.x += Math.cos(a) * 1.2;
-        this.y += Math.sin(a) * 1.2;
-        this.keepOff();
-        for (const c of this.biscuits) c.stale = dist(c, this) < PICK;
+        this.tumble(b);
         this.events.push({ is: 'bump' });
       }
     }
+    this.guard();
     this.stream();
     this.grains = this.grains.filter(g => {
       if (dist(g, this) > 0.9) return true;
@@ -325,6 +367,63 @@ export class Raid {
     this.y = Math.max(0.6, Math.min(H - 0.6, this.y));
   }
 
+  /** Loses the biscuit and is thrown back. */
+  private tumble(from: Spot): void {
+    this.dizzy = 1;
+    this.drop();
+    const a = Math.atan2(this.y - from.y, this.x - from.x);
+    this.x += Math.cos(a) * 1.2;
+    this.y += Math.sin(a) * 1.2;
+    this.keepOff();
+    for (const c of this.biscuits) c.stale = dist(c, this) < PICK;
+  }
+
+  private guard(): void {
+    const c = this.cat;
+    const mood = (m: Cat['mood']): void => {
+      c.mood = m;
+      c.since = 0;
+    };
+    c.since += DT;
+    if (c.mood === 'wakes') {
+      if (!this.carrying) mood('returns');
+      else if (c.since > this.level.sleepy) mood('hunts');
+      return;
+    }
+    // Cats do not like lemonade either.
+    if (c.mood === 'hunts' && (!this.carrying || this.dry || this.flood < WARN))
+      mood('returns');
+    // Out of the cup again with the biscuit, and the cat has seen it.
+    if (
+      c.mood === 'returns' &&
+      this.carrying &&
+      !this.dry &&
+      c.since > 0.6 &&
+      c.since < CALM &&
+      this.flood > WARN + 1
+    )
+      mood('hunts');
+    if (c.mood === 'sleeps') return;
+    const to = c.mood === 'hunts' ? this : CUSHION;
+    const d = dist(c, to);
+    if (c.mood === 'returns' && d < 0.1) {
+      mood('sleeps');
+      return;
+    }
+    const v = Math.min(d, this.level.cat * DT);
+    if (d > 0) {
+      c.x += ((to.x - c.x) / d) * v;
+      c.y += ((to.y - c.y) / d) * v;
+      c.turn = Math.atan2(to.y - c.y, to.x - c.x);
+    }
+    if (c.mood === 'hunts' && this.dizzy <= 0 && dist(c, this) < PAW) {
+      this.caught++;
+      this.tumble(c);
+      this.events.push({ is: 'caught' });
+      mood('returns');
+    }
+  }
+
   private stream(): void {
     const before = this.flood;
     this.flood -= DT;
@@ -360,6 +459,11 @@ export class Raid {
     if (ok) {
       this.carrying = b;
       this.found = true;
+      if (this.cat.mood === 'sleeps' || this.cat.mood === 'returns') {
+        this.cat.mood = 'wakes';
+        this.cat.since = 0;
+        this.events.push({ is: 'cat' });
+      }
       this.events.push({ is: 'pick', clean: !this.missed });
       return;
     }
@@ -391,7 +495,7 @@ export class Raid {
   }
 
   get stars(): number {
-    const slips = this.mistakes + this.washed;
+    const slips = this.mistakes + this.washed + this.caught;
     return slips <= 1 ? 3 : slips <= 4 ? 2 : 1;
   }
 }
