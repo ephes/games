@@ -590,6 +590,11 @@ function mount(root: HTMLElement, app: App): () => void {
       else audio.pop();
       clearInterval(timer);
       timer = 0;
+      // Gathered in another tab meanwhile.
+      if (n === 0) {
+        close();
+        return;
+      }
       if (all) {
         celebrate(crop, n, g.bonus(b));
         return;
