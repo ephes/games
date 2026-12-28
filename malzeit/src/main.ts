@@ -2,10 +2,11 @@ import type { App, Game } from './core/app.ts';
 import { Audio } from './core/audio.ts';
 import { openDisk, Store } from './core/save.ts';
 import { Trainer } from './core/tasks.ts';
+import { garten } from './games/garten/index.ts';
 import { kloss } from './games/kloss/index.ts';
 import { overview } from './overview.ts';
 
-export const GAMES: Game[] = [kloss];
+export const GAMES: Game[] = [kloss, garten];
 
 const store = new Store(openDisk());
 const audio = new Audio();
