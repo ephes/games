@@ -7,9 +7,10 @@ import { choices, type Rnd, type Task } from '../../core/tasks.ts';
  * ground. Who does not lands softly and thinks as long as it takes.
  *
  * On every floor a friend is waiting as a corn. The right plate at the first go
- * makes it pop and it flies along from then on. After every few floors comes
- * a caramel flight without any task: the more friends, the wider the swarm and
- * the more it catches. A full jar of caramel saves the friend of one mistake.
+ * makes it pop and it flies along from then on; the one in the pot always does.
+ * After every few floors comes a caramel flight without any task: the more
+ * friends, the wider the swarm and the more it catches. A full jar of caramel
+ * saves the friend of one mistake.
  */
 
 export const DT = 1 / 60;
@@ -23,7 +24,7 @@ export const PLATE = 3.6;
 export const FLIGHTS = [5, 10, 15, 20, FLOORS];
 /** How much farther up it is where a flight leads. */
 export const GAP = 44;
-export const JAR = 20;
+export const JAR = 12;
 
 const GRAVITY = 25;
 const HOP = 6.5;
@@ -165,7 +166,7 @@ export class Climb {
   }
   /** How far it reaches for caramel; every friend helps. */
   get reach(): number {
-    return 0.9 + this.crew.length * 0.09;
+    return 1.3 + this.crew.length * 0.08;
   }
 
   private ask(): Task {
@@ -317,8 +318,9 @@ export class Climb {
       });
       return;
     }
-    const friend =
-      !this.missed && this.air ? 2 : !this.missed || this.saved ? 1 : 0;
+    // The first one sits in the same pot and comes along in any case.
+    const comes = !this.missed || this.saved || this.floor === 0;
+    const friend = !this.missed && this.air ? 2 : comes ? 1 : 0;
     if (friend === 2) this.chain++;
     if (friend) this.crew.push(this.floor);
     this.missed = false;

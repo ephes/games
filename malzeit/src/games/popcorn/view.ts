@@ -460,7 +460,7 @@ export class View {
     if (climb.floor < FLOORS && !climb.flying) {
       const f = climb.floor;
       const at = this.waiting(climb, f);
-      const lost = climb.missed && !climb.saved;
+      const lost = climb.missed && !climb.saved && f > 0;
       put(at.x, at.y + Math.sin(this.time * 3) * 0.12, () => {
         c.fillStyle = 'rgba(255, 250, 240, 0.55)';
         circle(c, 0, 0, 0.72);

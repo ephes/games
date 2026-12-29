@@ -125,11 +125,11 @@ describe('Popcorn', () => {
     expect(climb.pick(1)).toBe(false);
   });
 
-  it('counts only the first answer and leaves the friend behind', () => {
+  it('counts only the first answer and leaves all friends but the first', () => {
     const { climb, facts } = start(3);
     const events = play(climb, { wrongFirst: true, until: () => climb.flying });
     expect(events.filter(e => e.is === 'wrong')).toHaveLength(5);
-    expect(climb.crew).toEqual([]);
+    expect(climb.crew).toEqual([0]);
     const all = Object.values(facts);
     expect(all.reduce((n, f) => n + f.wrong, 0)).toBe(5);
     expect(all.reduce((n, f) => n + f.right, 0)).toBe(0);
