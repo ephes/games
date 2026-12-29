@@ -1,9 +1,20 @@
 import type { App, Game } from '../../core/app.ts';
 import { missedList } from '../../core/parts.ts';
 import type { Trainer } from '../../core/tasks.ts';
-import { el, fit, loop, offer, moveOf, swipes } from '../../core/ui.ts';
+import { away, el, fit, loop, offer, moveOf, swipes } from '../../core/ui.ts';
 import type { Song } from '../../core/audio.ts';
-import { type Mode, Run, type Teacher } from './sim.ts';
+import { buy, type Progress, readProgress } from './progress.ts';
+import {
+  GROW,
+  hurts,
+  type Item,
+  type Lane,
+  type Mode,
+  Run,
+  type Table,
+  type Teacher,
+  type Twist
+} from './sim.ts';
 import { SKINS, skinOf } from './skins.ts';
 import { dumpling } from './things.ts';
 import { THEMES, View } from './view.ts';
@@ -91,31 +102,19 @@ const SONG: Song = {
   voice: 'triangle',
   beat: 'groove'
 };
+/** The same tune in a hurry, for the giant. */
+const GIANT: Song = { ...SONG, bpm: 156, beat: 'clock' };
 
-interface Progress {
-  peas: number;
-  owned: string[];
-  skin: string;
-  best: Record<Mode, number>;
-  mode: Mode;
-}
-const num = (v: unknown): number =>
-  typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
-
-export function readProgress(d: Record<string, unknown>): Progress {
-  const best = (d.best ?? {}) as Record<string, unknown>;
-  const owned = Array.isArray(d.owned)
-    ? SKINS.map(s => s.id).filter(id => (d.owned as unknown[]).includes(id))
-    : [];
-  if (!owned.includes(SKINS[0]!.id)) owned.unshift(SKINS[0]!.id);
-  return {
-    peas: num(d.peas),
-    owned,
-    skin: owned.includes(d.skin as string) ? (d.skin as string) : owned[0]!,
-    best: { gemuetlich: num(best.gemuetlich), flott: num(best.flott) },
-    mode: d.mode === 'flott' ? 'flott' : 'gemuetlich'
-  };
-}
+/** What is new on a table, said when it begins. */
+const TWISTS: Record<Twist, string> = {
+  apples: 'Weich den Äpfeln aus!',
+  lake: 'Bleib auf den Keksen!',
+  moon: 'Federleicht: Spring über alles!'
+};
+/** What needs no more words after that. */
+const TOLD = { apples: 'apple', lake: 'lake', moon: 'block' } as const;
+const welcome = (t: Table): string =>
+  [`${THEMES[t.look]!.name}!`, ...t.twists.map(w => TWISTS[w])].join(' ');
 
 /** Rolls along under the title, without tasks. */
 const dreamer: Teacher = {
@@ -154,6 +153,10 @@ function mount(root: HTMLElement, app: App): () => void {
   const hearts = el('div', { class: 'hearts' });
   const peas = el('div', { class: 'count peas' });
   const metres = el('div', { class: 'count' });
+  /** Three dumplings, one larger than the other: what is left to grow. */
+  const grown = el('div', { class: 'grown', role: 'img' });
+  /** The golden pots of a giant, where the task was. */
+  const goal = el('div', { class: 'goal', role: 'img' });
   const question = el('div', { class: 'question', role: 'status' });
   const note = el('div', { class: 'note', role: 'status' });
   const hud = el(
@@ -165,6 +168,8 @@ function mount(root: HTMLElement, app: App): () => void {
       hearts,
       el('div', { class: 'hudright' }, peas, metres, pauseButton())
     ),
+    grown,
+    goal,
     question,
     note
   );
@@ -186,7 +191,8 @@ function mount(root: HTMLElement, app: App): () => void {
 
   let shown = '';
   function hudNow(): void {
-    const key = `${run.hearts} ${run.peas} ${Math.floor(run.dist)}`;
+    const free = run.giant && !question.classList.contains('show');
+    const key = `${run.hearts} ${run.peas} ${run.size} ${Math.floor(run.dist)} ${run.pots} ${free}`;
     if (key === shown) return;
     shown = key;
     hearts.setAttribute(
@@ -198,11 +204,31 @@ function mount(root: HTMLElement, app: App): () => void {
         el('i', { class: i < run.hearts ? 'heart' : 'heart lost' })
       )
     );
+    grown.setAttribute('aria-label', `${run.size} von ${GROW} gewachsen`);
+    grown.replaceChildren(
+      ...Array.from({ length: GROW }, (_, i) =>
+        el('i', { class: i < run.size ? 'full' : '' })
+      )
+    );
+    grown.classList.toggle('giant', run.giant);
+    goal.classList.toggle('show', free);
+    if (run.giant) {
+      goal.setAttribute('aria-label', `${run.pots} von ${run.potsOf} Kannen`);
+      goal.replaceChildren(
+        ...Array.from({ length: run.potsOf }, (_, i) =>
+          el('i', { class: i < run.pots ? 'full' : '' })
+        )
+      );
+    }
     peas.textContent = String(run.peas);
     metres.textContent = `${Math.floor(run.dist)} m`;
   }
 
   let noteTimer = 0;
+  /** Said when its game time has come. */
+  let later: { at: number; text: string } | null = null;
+  /** No hints before this time, so that the last words can be read. */
+  let quiet = 0;
   function say(text: string, ms = 1500): void {
     note.textContent = text;
     note.classList.remove('show');
@@ -222,6 +248,7 @@ function mount(root: HTMLElement, app: App): () => void {
   function title(): void {
     state = 'title';
     run = dream();
+    view.reset(run);
     audio.play(SONG);
     audio.hush(false);
     hud.hidden = true;
@@ -262,12 +289,7 @@ function mount(root: HTMLElement, app: App): () => void {
     };
     action.addEventListener('click', () => {
       const s = SKINS[at]!;
-      save(p => {
-        if (p.peas < s.price || p.owned.includes(s.id)) return;
-        p.peas -= s.price;
-        p.owned.push(s.id);
-        p.skin = s.id;
-      });
+      save(p => buy(p, s));
       audio.fanfare();
       purse.textContent = String(progress.peas);
       pose();
@@ -364,24 +386,30 @@ function mount(root: HTMLElement, app: App): () => void {
     go.focus({ preventScroll: true });
   }
 
-  function begin(): void {
+  /** `size` is how far it had grown in the run before. */
+  function begin(size = 0): void {
     audio.unlock();
     audio.play(SONG);
     audio.hush(false);
     trainer = app.trainer();
     mode = progress.mode;
     run = new Run(mode, trainer);
+    run.size = size;
+    look = run.table.look;
     banked = 0;
     bestBefore = progress.best[mode];
     state = 'play';
     leaving = 0;
+    later = null;
+    quiet = 0;
     shown = '';
+    view.reset(run);
     panel.replaceChildren();
     root.classList.remove('titled');
     hud.hidden = false;
     ask('');
     measure();
-    say(THEMES[0]!.name);
+    say(welcome(run.table));
     hudNow();
     (document.activeElement as HTMLElement | null)?.blur();
   }
@@ -444,9 +472,10 @@ function mount(root: HTMLElement, app: App): () => void {
     if (record && !first) audio.fanfare();
     ask('');
     const next = SKINS.find(s => !progress.owned.includes(s.id));
+    const { size } = run;
     const again = el(
       'button',
-      { type: 'button', class: 'go', onclick: () => begin() },
+      { type: 'button', class: 'go', onclick: () => begin(size) },
       'Noch mal'
     );
     panel.replaceChildren(
@@ -464,8 +493,23 @@ function mount(root: HTMLElement, app: App): () => void {
             el('dt', {}, 'Richtig gerechnet'),
             el('dd', {}, String(trainer.right))
           ),
+          run.toppled
+            ? el(
+                'div',
+                {},
+                el('dt', {}, 'Umgerollt'),
+                el('dd', {}, String(run.toppled))
+              )
+            : null,
           el('div', {}, el('dt', {}, 'Erbsen'), el('dd', {}, `+${got}`))
         ),
+        size
+          ? el(
+              'p',
+              { class: 'help' },
+              `Du bist schon gewachsen und bleibst so groß. Noch ${size === GROW - 1 ? 'eine richtige' : 'zwei richtige'} bis zum Riesenkloß!`
+            )
+          : null,
         missedList(trainer),
         next
           ? el(
@@ -490,29 +534,44 @@ function mount(root: HTMLElement, app: App): () => void {
   // --- Playing -----------------------------------------------------------------
 
   let coins = 0;
+  /** Look of the table it is on. */
+  let look = 0;
+  /** Game time of the last clatter; dozens of dishes fall at once. */
+  let clatter = 0;
   /** Obstacles already explained. */
   const known = new Set<string>();
+  function hint(i: Item): string {
+    if (i.kind === 'lake') return 'Kakao! Bleib auf den Keksen.';
+    if (!hurts(i) || i.lane !== run.lane) return '';
+    switch (i.kind) {
+      case 'low':
+        return '↑ Spring drüber!';
+      case 'high':
+        return '↓ Mach dich platt!';
+      case 'apple':
+        return '← → Weich dem Apfel aus!';
+      case 'cake':
+        return i.ramp ? 'Über das Brett geht es auf den Kuchen!' : '';
+      default:
+        // Only a wall in all lanes needs a word.
+        return run.has('moon') &&
+          run.items.filter(o => o.z === i.z && o.kind === 'block').length === 3
+          ? '↑ Federleicht! Flieg drüber!'
+          : '';
+    }
+  }
   function explain(): void {
-    const next = run.items.find(
-      i =>
-        !i.gone &&
-        !known.has(i.kind) &&
-        i.lane === run.lane &&
-        (i.kind === 'low' ||
-          i.kind === 'high' ||
-          (i.kind === 'cake' && i.ramp)) &&
-        i.z > run.dist &&
-        i.z < run.dist + run.speed * 1.6
-    );
-    if (!next) return;
-    known.add(next.kind);
-    say(
-      next.kind === 'low'
-        ? '↑ Spring drüber!'
-        : next.kind === 'high'
-          ? '↓ Mach dich platt!'
-          : 'Über das Brett geht es auf den Kuchen!'
-    );
+    // What stands behind the plates may be for a giant.
+    if (run.giant || run.gate || later || run.time < quiet) return;
+    for (const i of run.items) {
+      if (i.gone || known.has(i.kind)) continue;
+      if (i.z <= run.dist || i.z > run.dist + run.pace * 1.6) continue;
+      const text = hint(i);
+      if (!text) continue;
+      known.add(i.kind);
+      say(text);
+      return;
+    }
   }
   function react(): void {
     for (const e of run.events.splice(0)) {
@@ -523,9 +582,20 @@ function mount(root: HTMLElement, app: App): () => void {
           ask(`${a} · ${b}`);
           audio.pop();
           if (run.solved === 0 && trainer.wrong === 0)
-            say('Roll zum Teller mit dem richtigen Ergebnis!', 3500);
-          else if (run.solved === 2)
-            say('Weißt du es schon? Hoch heißt Vollgas!', 3000);
+            say(
+              matchMedia('(pointer: coarse)').matches
+                ? 'Tippe auf den richtigen Teller oder roll hin!'
+                : 'Roll zum Teller mit dem richtigen Ergebnis!',
+              3500
+            );
+          else if (run.size === GROW - 1) say('Nur noch eine richtige!', 2500);
+          else if (run.solved === 1)
+            say(
+              matchMedia('(pointer: coarse)').matches
+                ? 'Weißt du es schon? Tipp auf den Teller!'
+                : 'Weißt du es schon? 1, 2 oder 3 heißt Vollgas!',
+              3000
+            );
           break;
         }
         case 'right':
@@ -536,7 +606,58 @@ function mount(root: HTMLElement, app: App): () => void {
           view.right(run, e.streak, answers, e.lane + 1);
           audio.right(e.streak - 1);
           audio.clink();
-          if (e.streak >= 3) say(`${e.streak} in Folge!`);
+          if (run.size === 1 && run.solved === 1)
+            say('Du wächst! Nach drei richtigen bist du riesig.', 2600);
+          else if (e.streak >= 3) say(`${e.streak} in Folge!`);
+          break;
+        case 'giant':
+          say('Riesenkloß! Roll die goldenen Kannen um!', 2600);
+          audio.play(GIANT);
+          audio.fanfare();
+          clatter = 0;
+          break;
+        case 'smash':
+          view.smash(run, e.item);
+          if (run.time - clatter < 0.12) break;
+          clatter = run.time;
+          audio.bump();
+          audio.clink();
+          audio.coin(coins++);
+          break;
+        case 'pot':
+          view.pot(run, e.item);
+          audio.bump();
+          audio.right(e.got - 1);
+          break;
+        case 'stomp':
+          view.stomp();
+          audio.bump();
+          break;
+        case 'bar':
+          audio.coin(e.note);
+          break;
+        case 'puff':
+          view.crumbs(run);
+          audio.pop();
+          break;
+        case 'hop':
+          view.bounce();
+          audio.pop();
+          break;
+        case 'splash':
+          view.splash(run);
+          audio.squash();
+          audio.whoosh();
+          say('Platsch! Ein Schokokloß!');
+          break;
+        case 'dry':
+          audio.clink();
+          say('Trocken drüber! 8 Erbsen extra.');
+          break;
+        case 'bounce':
+          view.bounce();
+          audio.jump();
+          audio.pop();
           break;
         case 'wrong':
           ask(`${e.task.a} · ${e.task.b} = ${e.task.result}`, 'learn');
@@ -553,12 +674,24 @@ function mount(root: HTMLElement, app: App): () => void {
           if (e.shield) say('Der Deckel hat dich beschützt!');
           break;
         case 'heart':
+          audio.clink();
           say('Ein Herz zurück!');
           break;
         case 'stage':
-          view.stage();
+          view.stage(look);
+          look = e.table.look;
+          audio.play(SONG);
+          audio.squash();
           audio.fanfare();
-          say(THEMES[e.stage % THEMES.length]!.name, 2200);
+          say(
+            e.got === e.of
+              ? `Alle ${e.of} Kannen! Dafür gibt es einen Topfdeckel.`
+              : `${e.got} von ${e.of} Kannen, ${e.smashed} Teile umgerollt!`,
+            2200
+          );
+          later = { at: run.time + 1.8, text: welcome(e.table) };
+          quiet = later.at + 1.2;
+          for (const w of e.table.twists) known.add(TOLD[w]);
           break;
         case 'lid':
           say('Topfdeckel! Der hält einen Stoß ab.');
@@ -591,6 +724,10 @@ function mount(root: HTMLElement, app: App): () => void {
           audio.play(null);
       }
     }
+    if (later && run.time >= later.at) {
+      say(later.text, 2600);
+      later = null;
+    }
     if (question.classList.contains('learn') && run.lesson <= 0 && !run.over)
       ask('');
   }
@@ -608,25 +745,31 @@ function mount(root: HTMLElement, app: App): () => void {
     if (e.code === 'Escape' || e.code === 'KeyP') {
       if (state === 'play') pause();
       else if (state === 'pause') resume();
-      else if (state === 'title' && e.code === 'Escape') app.exit();
+      else if (e.code === 'Escape' && !e.repeat) {
+        if (state === 'end') title();
+        else if (state === 'title') app.exit();
+      }
       return;
     }
+    if (state !== 'play') return;
+    const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+    if (n >= 0) run.take((n - 1) as Lane);
     const m = moveOf(e);
-    if (state !== 'play' || !m) return;
+    if (!m) return;
     e.preventDefault();
     if (!e.repeat) move(m);
   };
-  const hidden = (): void => {
-    if (!document.hidden) return;
-    pause();
-    // The system may close the page in the background without a word.
-    if (state === 'play' || state === 'pause') bank();
-  };
   document.addEventListener('keydown', keys);
-  document.addEventListener('visibilitychange', hidden);
-  const unswipe = swipes(root, move, x =>
-    move(x < 0.36 ? 'left' : x > 0.64 ? 'right' : 'up')
-  );
+  const unaway = away(() => {
+    pause();
+    // The system may close a hidden page without a word.
+    if (document.hidden && (state === 'play' || state === 'pause')) bank();
+  });
+  const unswipe = swipes(root, move, (x, y) => {
+    const n = view.plateAt(x * size[0], y * size[1]);
+    if (state === 'play' && n >= 0 && run.take((n - 1) as Lane)) return;
+    move(x < 0.36 ? 'left' : x > 0.64 ? 'right' : 'up');
+  });
 
   let dpr = 1;
   let size: [number, number] = [1, 1];
@@ -654,6 +797,7 @@ function mount(root: HTMLElement, app: App): () => void {
         hudNow();
         if (leaving > 0 && --leaving === 0) end();
       }
+      if (state !== 'pause') view.step(run);
     },
     () => {
       if (state !== 'pause') view.draw(ctx, run, dpr);
@@ -668,10 +812,10 @@ function mount(root: HTMLElement, app: App): () => void {
     stop();
     unfit();
     unswipe();
+    unaway();
     clearTimeout(noteTimer);
     audio.play(null);
     document.removeEventListener('keydown', keys);
-    document.removeEventListener('visibilitychange', hidden);
   };
 }
 
@@ -695,6 +839,7 @@ const kloss: Game = {
       decided: 0,
       boost: false
     };
+    view.step(run);
     view.draw(ctx, run, ctx.getTransform().a);
   },
   mount
