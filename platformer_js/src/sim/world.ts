@@ -110,6 +110,8 @@ export class World {
   outKind: 'hazard' | 'out' = 'out';
   won = false;
   wonAt = 0;
+  /** Losses that did not fit when the easier rules were switched off. */
+  private owed = 0;
   /** The beacon stays dark until the boss is beaten. */
   locked = false;
   private last = 0;
@@ -178,6 +180,15 @@ export class World {
   }
   heal(n: number): void {
     this.player.wax = Math.min(this.maxWax, this.player.wax + n);
+    if (this.player.wax === this.maxWax) this.owed = 0;
+  }
+  /** Switches the easier rules while playing. Lost wax stays lost. */
+  setAssist(on: boolean): void {
+    if (on === this.assist) return;
+    const lost = this.maxWax - this.player.wax + this.owed;
+    this.assist = on;
+    this.player.wax = Math.max(1, this.maxWax - lost);
+    this.owed = lost - (this.maxWax - this.player.wax);
   }
   refill(): void {
     this.flame.charged = true;
@@ -652,6 +663,7 @@ export class World {
     const p = new Player(at.x, at.y);
     p.face = old.face;
     p.wax = out ? this.maxWax : old.wax;
+    if (out) this.owed = 0;
     p.invulnerable = 70;
     this.player = p;
     const f = this.flame;

@@ -9,41 +9,94 @@
   html, body { margin: 0; height: 100%; background: #0b0d1e; overflow: hidden; }
   body { display: grid; place-items: center; }
   #nexnex { outline: none; image-rendering: pixelated; }
-  #wait {
-    position: absolute; inset: 0; display: grid; place-items: center;
-    color: #78ffe8; font: 20px ui-monospace, monospace; pointer-events: none;
+  #wait, #touch {
+    position: absolute; inset: 0; padding: 1em; display: grid; place-items: center;
+    color: #78ffe8; font: 20px ui-monospace, monospace; text-align: center;
+    pointer-events: none;
   }
+  #touch { inset: auto 0 0; font-size: 14px; background: #0b0d1ecc; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <canvas id="nexnex" tabindex="0"></canvas>
-<div id="wait">NexNex ...</div>
+<div id="wait" role="status">NexNex ...</div>
+<div id="touch" hidden></div>
 <script type="module">
-  // Browsers keep sound silent until the first key or click.
+  const german = navigator.language.startsWith("de");
+  const say = (de, en) => (german ? de : en);
+  document.documentElement.lang = say("de", "en");
+
+  // Browsers keep sound silent until the first key or click. In a hidden tab
+  // the game stands still, so its music has to stop as well.
   const contexts = [];
   const Real = window.AudioContext;
-  window.AudioContext = class extends Real {
-    constructor(...args) { super(...args); contexts.push(this); }
+  if (Real) {
+    window.AudioContext = class extends Real {
+      constructor(...args) { super(...args); contexts.push(this); }
+    };
+  }
+  let touched = false;
+  const sound = () => {
+    if (touched) contexts.forEach((c) => (document.hidden ? c.suspend() : c.resume()));
   };
   for (const kind of ["keydown", "pointerdown"]) {
-    addEventListener(kind, () => contexts.forEach((c) => c.resume()), true);
+    addEventListener(kind, () => { touched = true; sound(); }, true);
+  }
+  document.addEventListener("visibilitychange", sound);
+
+  const touch = document.getElementById("touch");
+  if (matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches) {
+    touch.textContent = say(
+      "NexNex braucht eine Tastatur oder ein Gamepad.",
+      "NexNex needs a keyboard or a gamepad.",
+    );
+    touch.hidden = false;
+    for (const kind of ["keydown", "gamepadconnected"]) {
+      addEventListener(kind, () => { touch.hidden = true; }, true);
+    }
   }
 
   const wait = document.getElementById("wait");
-  const { default: init } = await import("./nexnex.js");
-  try {
-    await init();
-    wait.remove();
-  } catch (error) {
-    // winit leaves the start function with a harmless exception.
-    if (String(error).includes("Using exceptions for control flow")) {
-      wait.remove();
-    } else {
-      wait.textContent = "NexNex needs a browser with WebGL 2.";
-      throw error;
+  const stop = (text) => {
+    wait.textContent = text;
+    wait.style.background = "#0b0d1e";
+    wait.hidden = false;
+  };
+  // Whatever goes wrong inside the game ends up here.
+  addEventListener("error", (event) => {
+    if (event.error instanceof WebAssembly.RuntimeError) {
+      stop(say(
+        "NexNex ist stehen geblieben. Bitte lade die Seite neu.",
+        "NexNex has stopped. Please load the page again.",
+      ));
     }
+  });
+
+  if (document.createElement("canvas").getContext("webgl2")) {
+    try {
+      const { default: init } = await import("./nexnex.js");
+      await init();
+      wait.hidden = true;
+    } catch (error) {
+      // winit leaves the start function with a harmless exception.
+      if (String(error).includes("Using exceptions for control flow")) {
+        wait.hidden = true;
+      } else {
+        stop(say(
+          "NexNex konnte nicht geladen werden. Bitte lade die Seite neu.",
+          "NexNex could not be loaded. Please load the page again.",
+        ));
+        throw error;
+      }
+    }
+    document.getElementById("nexnex").focus();
+  } else {
+    stop(say(
+      "NexNex braucht einen Browser mit WebGL 2.",
+      "NexNex needs a browser with WebGL 2.",
+    ));
   }
-  document.getElementById("nexnex").focus();
 </script>
 </body>
 </html>

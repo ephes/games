@@ -413,6 +413,17 @@ export class Background {
       });
   }
 
+  /** One simulation step: lightning keeps its pace on any display. */
+  update(calm: boolean): void {
+    if (this.theme !== 'storm') return;
+    if (this.flash > 0) this.flash--;
+    if (--this.nextFlash <= 0) {
+      this.flash = 14;
+      this.nextFlash = 260 + Math.random() * 420;
+    }
+    if (calm) this.flash = 0;
+  }
+
   draw(
     g: Ctx,
     cx: number,
@@ -420,8 +431,7 @@ export class Background {
     vw: number,
     vh: number,
     floor: number,
-    t: number,
-    calm: boolean
+    t: number
   ): void {
     const p = PALETTES[this.theme];
     const sky = g.createLinearGradient(0, 0, 0, vh);
@@ -461,16 +471,9 @@ export class Background {
       }
     } else if (this.theme === 'storm') {
       this.clouds(g, vw, vh, t, cx);
-      if (!calm) {
-        if (--this.nextFlash <= 0) {
-          this.flash = 14;
-          this.nextFlash = 260 + Math.random() * 420;
-        }
-        if (this.flash > 0) {
-          this.flash--;
-          g.fillStyle = `rgba(210,230,255,${this.flash % 5 > 2 ? 0.34 : 0.1})`;
-          g.fillRect(0, 0, vw, vh);
-        }
+      if (this.flash > 0) {
+        g.fillStyle = `rgba(210,230,255,${this.flash % 5 > 2 ? 0.34 : 0.1})`;
+        g.fillRect(0, 0, vw, vh);
       }
     }
 

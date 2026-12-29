@@ -22,12 +22,14 @@ run `npm run dev -- --host`.
 |        | Keyboard                    | Gamepad             | Touch                       |
 | ------ | --------------------------- | ------------------- | --------------------------- |
 | Run    | arrows, `A` `D`             | stick, cross        | drag on the left            |
-| Jump   | space, `C`, `Z`, `K`        | A, Y                | arrow button                |
+| Jump   | space, `C`, `Z`\*, `K`      | A, Y                | arrow button                |
 | Flame  | `X`, `J`, `L`, shift, enter | B, X, right buttons | flame button                |
 | Aim    | hold a direction            | hold a direction    | swipe on the flame button   |
 | Leap   | flame again                 | flame again         | tap the flame button again  |
 | Recall | down and flame              | down and flame      | drag down and tap the flame |
 | Pause  | escape, `P`                 | start               | pause button                |
+
+\* On a German keyboard this key is labelled `Y`.
 
 On the iPhone the game fills the screen when it is started from the home screen
 (Share, then Add to Home Screen).
@@ -40,7 +42,7 @@ English.
 
 ```bash
 npm run test:run       # rules, saves, and every stage replayed to its end
-npm run test:browser   # plays all stages in Chromium
+npm run test:browser   # plays all stages in Chromium, checks keys, gamepad, touch
 npm run levels:solve   # finds new routes after a level was edited
 npm run build          # type check and production build in dist/
 npm run build:docs     # redraws docs/levels.svg

@@ -1,7 +1,11 @@
 //! Runs the simulation: loads levels, reads the controls, steps the world.
 
 use super::{Screen, save::Best, save::Save};
-use bevy::prelude::*;
+use bevy::{
+    input::gamepad::GamepadConnectionEvent,
+    prelude::*,
+    window::{WindowFocused, WindowOccluded},
+};
 use nexnex::{
     level::{Level, parse_project},
     replay,
@@ -249,6 +253,29 @@ pub fn read_input(
     pad.restart = restart;
 }
 
+/// Pauses when the player looks elsewhere or the gamepad drops out. Runs
+/// before the simulation, so nothing happens in the first frame back.
+pub fn pause_when_away(
+    mut focus: MessageReader<WindowFocused>,
+    mut hidden: MessageReader<WindowOccluded>,
+    mut gamepads: MessageReader<GamepadConnectionEvent>,
+    session: Option<ResMut<Session>>,
+    screen: Res<State<Screen>>,
+) {
+    // Read all of them, or old ones would pause a later level.
+    let away = focus.read().filter(|e| !e.focused).count()
+        + hidden.read().filter(|e| e.occluded).count()
+        + gamepads.read().filter(|e| e.disconnected()).count();
+    if let Some(mut session) = session
+        && away > 0
+        && *screen.get() == Screen::Play
+        && session.replay.is_none()
+        && !session.sim.won
+    {
+        session.paused = true;
+    }
+}
+
 pub fn step(
     mut session: ResMut<Session>,
     mut pad: ResMut<Pad>,
@@ -300,5 +327,45 @@ pub fn step(
     }
     if session.won_for == 50 && *screen.get() == Screen::Play {
         next.set(Screen::Done);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::{
+        ecs::{message::Message, system::RunSystemOnce},
+        input::gamepad::GamepadConnection,
+    };
+
+    /// Whether playing goes on or pauses when this happens.
+    fn pauses(message: impl Message, recorded: bool) -> bool {
+        let mut world = World::new();
+        world.init_resource::<Messages<WindowFocused>>();
+        world.init_resource::<Messages<WindowOccluded>>();
+        world.init_resource::<Messages<GamepadConnectionEvent>>();
+        world.insert_resource(State::new(Screen::Play));
+        let levels = Levels(Vec::leak(parse_project(PROJECT).unwrap()));
+        let mut session = Session::new(&levels, 0);
+        session.replay = recorded.then(|| (Vec::new(), 0));
+        world.insert_resource(session);
+        world.write_message(message);
+        world.run_system_once(pause_when_away).unwrap();
+        world.resource::<Session>().paused
+    }
+
+    #[test]
+    fn pauses_when_the_player_is_away() {
+        let window = Entity::PLACEHOLDER;
+        let focus = |focused| WindowFocused { window, focused };
+        let hidden = |occluded| WindowOccluded { window, occluded };
+        let lost = GamepadConnection::Disconnected;
+        assert!(pauses(focus(false), false));
+        assert!(pauses(hidden(true), false));
+        assert!(pauses(GamepadConnectionEvent::new(window, lost), false));
+        assert!(!pauses(focus(true), false));
+        assert!(!pauses(hidden(false), false));
+        // Films are recorded in the background.
+        assert!(!pauses(focus(false), true));
     }
 }

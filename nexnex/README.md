@@ -28,10 +28,15 @@ The first build takes a few minutes.
 | Back to the last lamp | R | Select |
 | Pause | Esc or P | Start |
 
+The game also pauses when its window loses the focus or the gamepad drops out.
+There are no touch controls: on a phone or tablet it needs a keyboard or
+gamepad.
+
 Progress is saved after every level: on macOS in
 `~/Library/Application Support/nexnex/save.json`, on Linux in
 `~/.local/share/nexnex/save.json`, on Windows in `%APPDATA%\nexnex\save.json`,
 in the browser in its local storage. `NEXNEX_SAVE` names another file.
+A file that cannot be read is kept as `save.broken-1` and so on.
 
 ## In the browser
 

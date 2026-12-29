@@ -16,7 +16,7 @@ const STEP = 1000 / 60;
 const CARD = 170;
 const CARD_SHORT = 80;
 
-type Mode = 'title' | 'play' | 'pause' | 'done' | 'ending';
+type Mode = 'title' | 'play' | 'pause' | 'done';
 
 class Game {
   private save = load();
@@ -102,11 +102,7 @@ class Game {
     const w = this.world;
     const on = this.save.settings.assist;
     if (this.mode === 'title' || w.assist === on) return;
-    const before = w.maxWax;
-    w.assist = on;
-    w.player.wax = on
-      ? w.player.wax + w.maxWax - before
-      : Math.min(w.player.wax, w.maxWax);
+    w.setAssist(on);
     this.shownWax = -1;
     this.showHud();
   }

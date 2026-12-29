@@ -132,25 +132,45 @@ describe('the flame', () => {
   });
 
   it('leaps the right way even when the flame hangs close by', () => {
-    const w = run(new World(level(['#.....', '#P....', '######'])), 0, 5);
+    const w = flat();
     w.step(right | flame);
     until(w, 0, () => w.flame.state === 'hover');
     w.step(flame);
     until(w, 0, () => w.flame.state === 'held');
-    until(w, left, () => w.player.x < 17);
-    run(w, 0, 5);
-    w.step(left | flame);
-    until(w, 0, () => w.flame.state === 'hover');
+    until(w, 0, () => w.player.grounded);
+    // So close on the left that the leap is over at once.
+    Object.assign(w.flame, {
+      state: 'hover',
+      x: w.player.cx - 6,
+      y: w.player.cy
+    });
     w.step(flame);
-    run(w, 0, 2);
-    expect(w.player.vx).toBeLessThanOrEqual(0);
+    expect(w.player.leaping).toBe(false);
+    expect(w.player.vx).toBeLessThan(-2);
   });
 
-  it('stops at walls', () => {
-    const w = run(new World(level(['.....#', '.P...#', '######'])), 0, 5);
+  it('stops at walls, however thin', () => {
+    const w = run(
+      new World(level(['....#.....', '.P..#.....', '##########'])),
+      0,
+      5
+    );
     w.step(right | flame);
-    run(w, 0, 30);
-    expect(w.flame.x).toBeLessThan(5 * 16);
+    until(w, 0, () => w.flame.state === 'hover');
+    expect(w.flame.x).toBeGreaterThan(4 * 16 - 8);
+    expect(w.flame.x).toBeLessThanOrEqual(4 * 16);
+    run(w, 0, 60);
+    expect(w.flame.x).toBeLessThanOrEqual(4 * 16);
+  });
+
+  it('comes back by itself after a while', () => {
+    const w = flat();
+    w.step(right | flame);
+    until(w, 0, () => w.flame.state === 'hover');
+    const waited = until(w, 0, () => w.flame.state === 'return');
+    expect(waited).toBe(250);
+    until(w, 0, () => w.flame.state === 'held');
+    expect(w.player.leaping).toBe(false);
   });
 });
 
@@ -233,6 +253,83 @@ describe('creatures', () => {
     expect(w.player.wax).toBe(3);
     w.step(up | flame);
     until(w, 0, () => w.hits > 0);
+  });
+});
+
+describe('damage and healing', () => {
+  const wet = (): World =>
+    new World(
+      level(
+        ['...D......', '..........', '..........', '...P......', '##########'],
+        {
+          D: { period: 1 }
+        }
+      )
+    );
+
+  it('drops cost wax, and a moment of safety follows every hit', () => {
+    const w = wet();
+    until(w, 0, () => w.hits === 1);
+    expect(w.player.wax).toBe(2);
+    expect(w.player.invulnerable).toBe(90);
+    w.player.x = 3 * 16 + 3;
+    w.hurt(0, 1);
+    expect(w.player.wax).toBe(2);
+    until(w, 0, () => w.player.invulnerable === 0);
+    w.hurt(0, 1);
+    expect(w.player.wax).toBe(1);
+  });
+
+  it('wax heals one piece and stays when nothing is missing', () => {
+    const w = new World(level(['..........', '.P..x.....', '##########']));
+    run(w, right, 60);
+    expect(w.entities.some(e => e.type === 'Wax' && !e.gone)).toBe(true);
+    w.player.wax = 1;
+    run(w, left, 60);
+    expect(w.player.wax).toBe(2);
+    expect(w.entities.some(e => e.type === 'Wax' && !e.gone)).toBe(false);
+  });
+
+  it('switching the easier rules on and off heals nothing', () => {
+    for (const wax of [1, 2, 3]) {
+      const w = flat();
+      w.player.wax = wax;
+      w.setAssist(true);
+      expect(w.player.wax).toBe(wax + 2);
+      w.setAssist(false);
+      expect(w.player.wax).toBe(wax);
+    }
+    const w = new World(flat().level, true);
+    w.player.wax = 1;
+    w.setAssist(false);
+    expect(w.player.wax).toBe(1);
+    w.setAssist(true);
+    expect(w.player.wax).toBe(1);
+  });
+
+  it('a lift carries Docht along', () => {
+    const w = new World(
+      level(
+        [
+          '..........',
+          '..........',
+          '..........',
+          '...P......',
+          '...M......',
+          '..........',
+          '##########'
+        ],
+        { M: { dx: 3, dy: -2, period: 4 } }
+      )
+    );
+    const m = w.entities.find(e => e.type === 'Mover')!;
+    until(w, 0, () => w.player.ride >= 0);
+    const [x, y] = [w.player.x - m.x, w.player.y - m.y];
+    const from = m.x;
+    run(w, 0, 100);
+    expect(m.x - from).toBeGreaterThan(30);
+    expect(w.player.x - m.x).toBeCloseTo(x);
+    expect(w.player.y - m.y).toBeCloseTo(y);
   });
 });
 

@@ -7,13 +7,16 @@ use super::{
     Options, Screen,
     audio::Beep,
     fx::Fx,
-    painter::{Painter, Tex},
-    play::{Levels, Pad, Session},
+    painter::{BOLD, MEDIUM, Painter, Tex},
+    play::{Happened, Levels, Pad, Session},
     save::Save,
     view::View,
 };
 use bevy::{prelude::*, text::FontSize};
-use nexnex::{level::Kind, sim::TICKS};
+use nexnex::{
+    level::Kind,
+    sim::{Event, TICKS},
+};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Entry {
@@ -76,9 +79,15 @@ struct Page {
     card: Option<(String, String)>,
 }
 
-fn clock(ticks: u32) -> String {
+fn clock(ticks: u32, save: &Save) -> String {
     let s = ticks / TICKS;
-    format!("{}:{:02},{}", s / 60, s % 60, ticks % TICKS * 10 / TICKS)
+    let point = save.text(",", ".");
+    format!(
+        "{}:{:02}{point}{}",
+        s / 60,
+        s % 60,
+        ticks % TICKS * 10 / TICKS
+    )
 }
 
 fn unlocked(levels: &Levels, save: &Save, index: usize) -> bool {
@@ -111,6 +120,64 @@ pub fn start(
     } else {
         commands.insert_resource(Session::demo(&levels));
         next.set(options.screen.unwrap_or(Screen::Title));
+    }
+}
+
+/// Says so when a file is missing, instead of loading forever. The font for
+/// this is part of the program.
+pub fn trouble(
+    mut commands: Commands,
+    painter: Res<Painter>,
+    save: Res<Save>,
+    mut fonts: ResMut<Assets<Font>>,
+    mut told: Local<bool>,
+) {
+    let Some(file) = &painter.missing else {
+        return;
+    };
+    if std::mem::replace(&mut *told, true) {
+        return;
+    }
+    let what = save.text(
+        "NexNex kann nicht starten.\nDiese Datei fehlt oder ist kaputt:",
+        "NexNex cannot start.\nThis file is missing or broken:",
+    );
+    let help = match (cfg!(target_arch = "wasm32"), save.german) {
+        (true, true) => "Lade die Seite neu.",
+        (true, false) => "Please load the page again.",
+        (false, true) => "Der Ordner assets muss neben dem Programm liegen.",
+        (false, false) => "The assets folder has to be next to the program.",
+    };
+    let font =
+        Font::from_bytes(include_bytes!("../../assets/fonts/PixelifySans-Medium.ttf").into());
+    commands.spawn((
+        Node {
+            width: Val::Percent(100.0),
+            height: Val::Percent(100.0),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        BackgroundColor(Color::srgb(0.02, 0.02, 0.07)),
+        children![(
+            Text::new(format!("{what}\n\n{file}\n\n{help}")),
+            TextFont {
+                font: fonts.add(font).into(),
+                font_size: FontSize::VMin(4.0),
+                ..default()
+            },
+            TextColor(TEXT),
+            TextLayout::justify(Justify::Center),
+        )],
+    ));
+}
+
+/// Back to the last lamp. Whoever interferes with a recorded run takes over.
+fn give_up(session: &mut Session, view: &mut View, happened: &mut Happened) {
+    session.replay = None;
+    if session.sim.restart() {
+        happened.0.push(Event::Respawn);
+        view.cut();
     }
 }
 
@@ -155,6 +222,7 @@ pub fn navigate(
     mut save: ResMut<Save>,
     mut fx: ResMut<Fx>,
     mut view: ResMut<View>,
+    mut happened: ResMut<Happened>,
     mut beep: MessageWriter<Beep>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -168,10 +236,7 @@ pub fn navigate(
             return;
         }
         if pad.restart && !session.paused {
-            // Whoever interferes with a recorded run takes over.
-            session.replay = None;
-            session.sim.restart();
-            view.cut();
+            give_up(session, &mut view, &mut happened);
             return;
         }
     }
@@ -239,9 +304,7 @@ pub fn navigate(
             if let Some(session) = &mut session {
                 session.paused = false;
                 if chosen == Entry::Retry {
-                    session.replay = None;
-                    session.sim.restart();
-                    view.cut();
+                    give_up(session, &mut view, &mut happened);
                 }
             }
         }
@@ -371,7 +434,7 @@ fn describe(
                     glimmers: (best.glimmers, level.count(|k| *k == Kind::Glimmer)),
                     stars: (0..stars).map(|s| best.stars >> s & 1 == 1).collect(),
                     time: if best.done {
-                        clock(best.ticks)
+                        clock(best.ticks, save)
                     } else {
                         String::new()
                     },
@@ -411,7 +474,11 @@ fn describe(
             page.shade = 0.6;
             page.lines = vec![
                 Line::Title(save.text(&level.name_de, &level.name_en).into()),
-                Line::Text(format!("{} {}", save.text("Zeit", "Time"), clock(s.ticks))),
+                Line::Text(format!(
+                    "{} {}",
+                    save.text("Zeit", "Time"),
+                    clock(s.ticks, save)
+                )),
             ];
             if all > 0 {
                 page.lines.insert(1, Line::Loot(found, all, s.sim.stars()));
@@ -421,7 +488,7 @@ fn describe(
                 page.lines.push(Line::Small(format!(
                     "{} {}",
                     save.text("Bestzeit", "Best"),
-                    clock(best.ticks)
+                    clock(best.ticks, save)
                 )));
             }
             page.lines.push(Line::Gap);
@@ -452,7 +519,7 @@ fn describe(
                     "{} {stars}/{there}     {} {}     {} {}",
                     save.text("Sterne", "Stars"),
                     save.text("Zeit", "Time"),
-                    clock(time),
+                    clock(time, save),
                     save.text("Versuche", "Attempts"),
                     save.deaths + 1,
                 )),
@@ -564,8 +631,8 @@ pub fn refresh(
         commands.entity(entity).despawn();
     }
     let kit = Kit {
-        bold: assets.load("fonts/PixelifySans-Bold.ttf"),
-        medium: assets.load("fonts/PixelifySans-Medium.ttf"),
+        bold: assets.load(BOLD),
+        medium: assets.load(MEDIUM),
         painter: &painter,
     };
     let row = |gap: f32| Node {
@@ -712,4 +779,27 @@ pub fn refresh(
             }
         });
     menu.page = Some(page);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn times_follow_the_language() {
+        let mut save = Save::default();
+        save.german = true;
+        assert_eq!(clock(60 * 65 + 30, &save), "1:05,5");
+        save.german = false;
+        assert_eq!(clock(60 * 65 + 30, &save), "1:05.5");
+    }
+
+    #[test]
+    fn going_back_to_the_lamp_is_heard() {
+        let levels = Levels::load();
+        let mut session = Session::new(&levels, 0);
+        let mut happened = Happened::default();
+        give_up(&mut session, &mut View::default(), &mut happened);
+        assert_eq!(happened.0, [Event::Respawn]);
+    }
 }

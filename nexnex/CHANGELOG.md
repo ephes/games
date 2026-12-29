@@ -17,6 +17,9 @@ NexNex is a new game. The prototype with its sample map, Rapier and
   forgiveness.
 - Levels can be edited in LDtk or as text. A solver finds a way through each
   level with all stars; tests replay these runs.
+- Pauses when the window loses the focus or the gamepad drops out.
+- Says so when a file is missing or the browser lacks WebGL 2, instead of
+  showing an empty screen. Progress that cannot be read is put aside, not lost.
 - Runs in the browser, see the README.
 - Bevy 0.20.1. The vendored `parry2d` is no longer needed.
 - All pictures, sounds and fonts now have a clear free licence, see CREDITS.md.

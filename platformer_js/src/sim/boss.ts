@@ -158,7 +158,9 @@ export class Boss extends Entity {
     this.hp--;
     w.emit('bossHit', this.cx, this.cy, this.hp);
     if (this.hp === 0) {
-      for (const e of w.entities) if (e.type === 'Moth') e.gone = true;
+      // Nothing may hurt Docht any more once the bell is beaten.
+      for (const e of w.entities)
+        if (e.type === 'Moth' || e.type === 'Wave') e.gone = true;
       this.go('dying', 130);
       return;
     }

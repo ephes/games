@@ -11,7 +11,7 @@ use bevy::{
     sprite_render::{AlphaMode2d, Material2d, Material2dKey, Material2dPipeline},
 };
 
-use super::painter::z;
+use super::painter::{self, z};
 
 pub const MAX: usize = 64;
 
@@ -31,7 +31,7 @@ pub struct LightMaterial {
 
 impl Material2d for LightMaterial {
     fn fragment_shader() -> ShaderRef {
-        "shaders/light.wesl".into()
+        painter::LIGHT.into()
     }
     fn alpha_mode(&self) -> AlphaMode2d {
         AlphaMode2d::Blend

@@ -120,11 +120,15 @@ export function drawPlayer(
   w: World,
   pose: PlayerPose,
   x: number,
-  y: number
+  y: number,
+  calm: boolean
 ): void {
   const p = w.player;
   if (w.outTimer > 0 && w.outKind === 'out') return;
-  if (p.invulnerable > 0 && p.invulnerable % 8 < 3 && w.outTimer === 0) return;
+  const safe = p.invulnerable > 0 && w.outTimer === 0;
+  // Without flashes Docht turns pale instead of blinking.
+  if (safe && !calm && p.invulnerable % 8 < 3) return;
+  g.globalAlpha = safe && calm ? 0.6 : 1;
   const held = w.flame.state === 'held';
   const cx = x + p.w / 2;
   const foot = y + p.h;
@@ -639,7 +643,7 @@ function drawDripper(g: Ctx, e: Dripper, t: number): void {
   ellipse(g, e.cx - 1, e.y + 2 + k * 4, 0.7, 1.1);
 }
 
-function drawBoss(g: Ctx, e: Boss, t: number): void {
+function drawBoss(g: Ctx, e: Boss, t: number, calm: boolean): void {
   if (e.state === 'dead') return;
   const shake =
     e.state === 'warn' || e.state === 'reel' || e.state === 'dying'
@@ -698,7 +702,7 @@ function drawBoss(g: Ctx, e: Boss, t: number): void {
   }
   // The bell
   const s = g.createLinearGradient(-W / 2, 0, W / 2, 0);
-  const hurt = e.state === 'reel' && Math.floor(t / 4) % 2 === 0;
+  const hurt = !calm && e.state === 'reel' && Math.floor(t / 4) % 2 === 0;
   s.addColorStop(0, hurt ? '#fff' : '#6d431c');
   s.addColorStop(0.3, hurt ? '#fff' : '#f3cf72');
   s.addColorStop(0.55, hurt ? '#ffe' : '#c8923c');
@@ -769,7 +773,7 @@ function drawWave(g: Ctx, e: Wave, t: number): void {
   g.restore();
 }
 
-export function drawEntity(g: Ctx, e: Entity, w: World): void {
+export function drawEntity(g: Ctx, e: Entity, w: World, calm: boolean): void {
   const t = w.tick;
   switch (e.type) {
     case 'Lamp':
@@ -804,7 +808,7 @@ export function drawEntity(g: Ctx, e: Entity, w: World): void {
     case 'Wave':
       return drawWave(g, e as Wave, t);
     case 'Boss':
-      return drawBoss(g, e as Boss, t);
+      return drawBoss(g, e as Boss, t, calm);
   }
 }
 

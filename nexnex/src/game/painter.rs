@@ -1,7 +1,7 @@
 //! Immediate-mode sprites: every frame systems push what they want to see, and
 //! a pool of sprite entities is matched to that list.
 
-use bevy::prelude::*;
+use bevy::{asset::LoadState, prelude::*};
 
 macro_rules! textures {
     ($($name:ident => $file:literal, $cols:literal;)*) => {
@@ -49,6 +49,11 @@ textures! {
     EmberNear => "gfx/bg_ember_near.png", 1;
 }
 
+/// Without these there is nothing to see either. A missing sound is only quiet.
+pub const BOLD: &str = "fonts/PixelifySans-Bold.ttf";
+pub const MEDIUM: &str = "fonts/PixelifySans-Medium.ttf";
+pub const LIGHT: &str = "shaders/light.wesl";
+
 /// Drawing order.
 pub mod z {
     pub const SKY: f32 = -90.0;
@@ -85,6 +90,11 @@ pub struct Painter {
     list: Vec<Draw>,
     images: Vec<Handle<Image>>,
     sizes: Vec<Option<Vec2>>,
+    /// Fonts and the shader. Kept, or they would be unloaded again.
+    others: Vec<UntypedHandle>,
+    others_ready: bool,
+    /// A file that could not be loaded.
+    pub missing: Option<String>,
 }
 
 impl Painter {
@@ -96,7 +106,7 @@ impl Painter {
     }
 
     pub fn ready(&self) -> bool {
-        !self.sizes.is_empty() && self.sizes.iter().all(Option::is_some)
+        !self.sizes.is_empty() && self.sizes.iter().all(Option::is_some) && self.others_ready
     }
 
     /// Size of one frame.
@@ -158,10 +168,15 @@ pub struct Pooled;
 pub fn load(mut painter: ResMut<Painter>, assets: Res<AssetServer>) {
     painter.images = FILES.iter().map(|f| assets.load(*f)).collect();
     painter.sizes = vec![None; FILES.len()];
+    painter.others = vec![
+        assets.load::<Font>(BOLD).untyped(),
+        assets.load::<Font>(MEDIUM).untyped(),
+        assets.load::<Shader>(LIGHT).untyped(),
+    ];
 }
 
-pub fn measure(mut painter: ResMut<Painter>, images: Res<Assets<Image>>) {
-    if painter.ready() {
+pub fn measure(mut painter: ResMut<Painter>, images: Res<Assets<Image>>, assets: Res<AssetServer>) {
+    if painter.ready() || painter.missing.is_some() {
         return;
     }
     let painter = &mut *painter;
@@ -170,6 +185,12 @@ pub fn measure(mut painter: ResMut<Painter>, images: Res<Assets<Image>>) {
             *size = images.get(handle).map(|i| i.size_f32());
         }
     }
+    let files = painter.images.iter().map(|h| h.id().untyped());
+    painter.missing = files
+        .chain(painter.others.iter().map(UntypedHandle::id))
+        .find(|id| matches!(assets.load_state(*id), LoadState::Failed(_)))
+        .map(|id| assets.get_path(id).map_or(String::new(), |p| p.to_string()));
+    painter.others_ready = painter.others.iter().all(|h| assets.is_loaded(h.id()));
 }
 
 pub fn flush(
@@ -218,4 +239,54 @@ pub fn flush(
     let mut list = list;
     list.clear();
     painter.list = list;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::image::ImageLoader;
+
+    /// Loads all files from this folder until they are there or one is not.
+    fn load_from(folder: String) -> Painter {
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            AssetPlugin {
+                file_path: folder,
+                ..default()
+            },
+            ImagePlugin::default(),
+            bevy::text::TextPlugin,
+        ))
+        .init_asset::<Shader>()
+        .init_asset_loader::<bevy::shader::ShaderLoader>()
+        .register_asset_loader(ImageLoader::new(default()))
+        .init_resource::<Painter>()
+        .add_systems(Startup, load)
+        .add_systems(Update, measure);
+        for _ in 0..2000 {
+            app.update();
+            let painter = app.world().resource::<Painter>();
+            if painter.ready() || painter.missing.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        app.world_mut().remove_resource().unwrap()
+    }
+
+    #[test]
+    fn every_file_is_there() {
+        let painter = load_from("assets".into());
+        assert_eq!(painter.missing, None);
+        assert!(painter.ready());
+    }
+
+    #[test]
+    fn a_missing_file_is_named() {
+        let nowhere = std::env::temp_dir().join("nexnex-no-such-folder");
+        let painter = load_from(nowhere.to_str().unwrap().into());
+        assert!(!painter.ready());
+        assert!(painter.missing.is_some_and(|file| file.contains('/')));
+    }
 }

@@ -360,12 +360,15 @@ impl<'a> World<'a> {
         self.freeze = 0;
     }
 
-    /// Gives up and starts again from the last checkpoint.
-    pub fn restart(&mut self) {
-        if !self.won && self.player.dying == 0 {
+    /// Gives up and starts again from the last checkpoint. Returns whether it
+    /// did: not while dying, and not once everything is won.
+    pub fn restart(&mut self) -> bool {
+        let beaten = self.boss.as_ref().is_some_and(|b| b.hp == 0);
+        let can = !self.won && !beaten && self.player.dying == 0;
+        if can {
             self.reset();
-            self.events.push(Event::Respawn);
         }
+        can
     }
 
     pub fn step(&mut self, input: Input) {
