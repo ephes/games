@@ -1,4 +1,4 @@
-import { type Face, faceOf } from '../../core/face.ts';
+import type { Face } from '../../core/face.ts';
 import {
   box,
   circle,
@@ -10,12 +10,23 @@ import {
   poly,
   TAU
 } from '../../core/paint.ts';
-import { type Climb, FLOOR, FLOORS, type Pad, RADIUS, WIDTH } from './sim.ts';
+import { corn, friend, NAMES, popcorn } from './friends.ts';
+import {
+  type Climb,
+  FLOORS,
+  floorAt,
+  groundOf,
+  PLATE,
+  PLATE_W,
+  type Plate,
+  RADIUS,
+  WIDTH
+} from './sim.ts';
 
 /** Colours of the sky by floor; in between they blend. */
 const SKY: [number, string, string][] = [
-  [0, '#ffd48f', '#ffeec9'],
-  [4, '#ffd48f', '#ffeec9'],
+  [0, '#ffc36e', '#ffeab8'],
+  [4, '#ffc36e', '#ffeab8'],
   [5.2, '#f3a77e', '#ffd9a0'],
   [9, '#e88a86', '#fcc79a'],
   [10.5, '#8fcbe8', '#dff2f6'],
@@ -45,49 +56,6 @@ function sky(floor: number): [string, string] {
   const b = SKY[i + 1]!;
   const t = Math.min(1, Math.max(0, (floor - a[0]) / (b[0] - a[0])));
   return [mix(a[1], b[1], t), mix(a[2], b[2], t)];
-}
-
-export function popcorn(
-  c: Ctx,
-  r: number,
-  face: Face,
-  time: number,
-  stretch: number
-): void {
-  c.save();
-  c.scale(1 - stretch * 0.12, 1 + stretch * 0.14);
-  const puffs = [
-    [-0.62, -0.42, 0.52],
-    [0.6, -0.46, 0.54],
-    [-0.72, 0.28, 0.46],
-    [0.72, 0.26, 0.47],
-    [0, -0.72, 0.56],
-    [-0.3, 0.55, 0.46],
-    [0.34, 0.55, 0.45]
-  ] as const;
-  c.fillStyle = '#c98a2c';
-  for (const [x, y, s] of puffs) {
-    circle(c, x * r, y * r + r * 0.05, s * r + r * 0.1);
-    c.fill();
-  }
-  c.fillStyle = '#fff8e4';
-  for (const [x, y, s] of puffs) {
-    circle(c, x * r, y * r, s * r);
-    c.fill();
-  }
-  circle(c, 0, 0, r * 0.75);
-  c.fill();
-  c.fillStyle = 'rgba(255, 214, 120, 0.55)';
-  for (const [x, y] of [
-    [-0.75, -0.6],
-    [0.8, -0.1],
-    [0.1, -1.05]
-  ] as const) {
-    oval(c, x * r, y * r, r * 0.14, r * 0.09, 0.5);
-    c.fill();
-  }
-  faceOf(c, r * 1.02, face, time);
-  c.restore();
 }
 
 function caramel(c: Ctx, time: number): void {
@@ -172,135 +140,113 @@ function ground(c: Ctx, floor: number): void {
   c.restore();
 }
 
-function step(c: Ctx, p: Pad): void {
-  const w = p.w;
-  switch (p.kind) {
-    case 'cloth': {
-      const sag = p.dip * 0.22;
-      const shape = (): void => {
-        c.beginPath();
-        c.moveTo(-w, 0);
-        c.quadraticCurveTo(0, sag * 2, w, 0);
-        c.lineTo(w, 0.44);
-        c.quadraticCurveTo(0, 0.44 + sag * 2, -w, 0.44);
-        c.closePath();
-      };
-      shape();
-      c.fillStyle = '#fffaf0';
-      c.fill();
+function plate(c: Ctx, p: Plate): void {
+  const w = PLATE_W;
+  const paint = (): void => {
+    c.fillStyle = '#d9cdbb';
+    oval(c, 0, 0.17, w, 0.22);
+    c.fill();
+    c.fillStyle = '#fffaf0';
+    oval(c, 0, 0.09, w, 0.2);
+    c.fill();
+    c.strokeStyle = '#2f7f93';
+    c.lineWidth = 0.08;
+    oval(c, 0, 0.09, w * 0.9, 0.15);
+    c.stroke();
+  };
+  if (p.broken) {
+    for (const s of [-1, 1]) {
       c.save();
-      shape();
+      c.translate(s * p.broken * 1.6, p.broken ** 2 * 12);
+      c.rotate(s * p.broken * 2.4);
+      c.beginPath();
+      c.rect(s < 0 ? -w : 0, -0.5, w, 1.2);
       c.clip();
-      c.fillStyle = 'rgba(216, 64, 47, 0.75)';
-      for (let i = 0; i < 6; i++)
-        c.fillRect(-w + (i * 2 * w) / 6, -0.1, w / 6, 1.2);
-      c.fillStyle = 'rgba(216, 64, 47, 0.45)';
-      c.fillRect(-w, 0.15 + sag, w * 2, 0.14);
-      c.restore();
-      c.strokeStyle = '#d8402f';
-      c.lineWidth = 0.07;
-      shape();
-      c.stroke();
-      break;
-    }
-    case 'spoon':
-      c.translate(0, p.dip * 0.14);
-      c.fillStyle = down(c, 0, 0.42, '#efc084', '#a8703a');
-      box(c, -w, 0, w * 1.4, 0.24, 0.12);
-      c.fill();
-      oval(c, w * 0.62, 0.17, w * 0.5, 0.24);
-      c.fill();
-      c.fillStyle = 'rgba(110, 62, 24, 0.35)';
-      oval(c, w * 0.62, 0.12, w * 0.36, 0.11);
-      c.fill();
-      break;
-    case 'chip':
-      c.lineWidth = 0.06;
-      for (const s of p.broken ? [-1, 1] : [0]) {
-        c.save();
-        if (s) {
-          c.translate(s * p.broken * 1.3, p.broken ** 2 * 11);
-          c.rotate(s * p.broken * 3);
-        }
-        c.fillStyle = '#ffcf4a';
-        c.strokeStyle = '#d99a1c';
-        c.beginPath();
-        const from = s > 0 ? 0 : -w;
-        const to = s < 0 ? 0 : w;
-        c.moveTo(from, 0.04);
-        c.quadraticCurveTo((from + to) / 2, 0.22, to, 0.04);
-        c.lineTo(to, 0.24);
-        c.quadraticCurveTo((from + to) / 2, 0.44, from, 0.24);
-        c.closePath();
-        c.fill();
-        c.stroke();
-        c.restore();
-      }
-      break;
-    case 'pudding': {
-      const s = 1 - p.dip * 0.35;
-      c.translate(0, 0.95);
-      c.scale(1 + p.dip * 0.16, s);
-      c.fillStyle = down(c, -0.95, 0, '#fff3c4', '#f1cf83');
-      c.beginPath();
-      c.moveTo(-w, 0);
-      c.quadraticCurveTo(-w * 0.86, -0.92, -w * 0.62, -0.95);
-      c.lineTo(w * 0.62, -0.95);
-      c.quadraticCurveTo(w * 0.86, -0.92, w, 0);
-      c.fill();
-      c.fillStyle = '#b5532a';
-      c.beginPath();
-      c.moveTo(-w * 0.66, -0.95);
-      c.lineTo(w * 0.66, -0.95);
-      c.quadraticCurveTo(w * 0.86, -0.7, w * 0.62, -0.5);
-      c.quadraticCurveTo(w * 0.45, -0.75, w * 0.25, -0.62);
-      c.quadraticCurveTo(0, -0.2, -w * 0.2, -0.64);
-      c.quadraticCurveTo(-w * 0.45, -0.75, -w * 0.62, -0.42);
-      c.quadraticCurveTo(-w * 0.86, -0.7, -w * 0.66, -0.95);
-      c.fill();
-      break;
-    }
-    case 'plate': {
-      const paint = (): void => {
-        c.fillStyle = '#d9cdbb';
-        oval(c, 0, 0.17, w, 0.22);
-        c.fill();
-        c.fillStyle = '#fffaf0';
-        oval(c, 0, 0.09, w, 0.2);
-        c.fill();
-        c.strokeStyle = '#2f7f93';
-        c.lineWidth = 0.08;
-        oval(c, 0, 0.09, w * 0.9, 0.15);
-        c.stroke();
-      };
-      if (p.broken) {
-        for (const s of [-1, 1]) {
-          c.save();
-          c.translate(s * p.broken * 1.6, p.broken ** 2 * 12);
-          c.rotate(s * p.broken * 2.4);
-          c.beginPath();
-          c.rect(s < 0 ? -w : 0, -0.5, w, 1.2);
-          c.clip();
-          paint();
-          c.restore();
-        }
-        break;
-      }
-      c.translate(0, p.dip * 0.16);
-      if (p.answer !== undefined) {
-        c.fillStyle = '#3a1f3d';
-        for (const s of [-0.5, 0.5]) c.fillRect(s - 0.03, 0.2, 0.06, 0.35);
-        c.fillStyle = '#fffaf0';
-        box(c, -1.02, 0.45, 2.04, 1.3, 0.28);
-        c.fill();
-        c.strokeStyle = '#2f7f93';
-        c.lineWidth = 0.1;
-        c.stroke();
-        label(c, String(p.answer), 0, 1.09, 1.12, '#3a1f3d');
-      }
       paint();
+      c.restore();
     }
+    return;
   }
+  c.fillStyle = '#3a1f3d';
+  for (const s of [-0.5, 0.5]) c.fillRect(s - 0.03, 0.2, 0.06, 0.35);
+  c.fillStyle = '#fffaf0';
+  box(c, -1.1, 0.42, 2.2, 1.4, 0.28);
+  c.fill();
+  c.strokeStyle = '#2f7f93';
+  c.lineWidth = 0.1;
+  c.stroke();
+  label(c, String(p.value), 0, 1.11, 1.2, '#3a1f3d');
+  paint();
+}
+
+/** The pot everything starts in; `front` is what stands before the corn. */
+function pot(c: Ctx, front: boolean, time: number): void {
+  if (!front) {
+    c.fillStyle = '#7d2118';
+    oval(c, 0, -1.02, 4.5, 0.42);
+    c.fill();
+    c.fillStyle = 'rgba(255, 255, 255, 0.35)';
+    for (let i = 0; i < 5; i++) {
+      const t = (time * 0.35 + i / 5) % 1;
+      c.globalAlpha = (1 - t) * 0.5;
+      circle(
+        c,
+        -3.4 + i * 1.7 + Math.sin(time + i * 2) * 0.3,
+        -1.2 - t * 5,
+        0.3 + t * 0.7
+      );
+      c.fill();
+    }
+    c.globalAlpha = 1;
+    return;
+  }
+  c.fillStyle = '#3a1f3d';
+  for (const s of [-1, 1]) {
+    box(c, s * 5 - 0.6, -0.72, 1.2, 0.34, 0.17);
+    c.fill();
+  }
+  c.fillStyle = down(c, -1.02, 0.9, '#e2503d', '#a92a1f');
+  c.beginPath();
+  c.moveTo(-4.5, -1.02);
+  c.bezierCurveTo(-4, -0.45, 4, -0.45, 4.5, -1.02);
+  c.lineTo(4.2, 0.55);
+  c.quadraticCurveTo(4.1, 0.95, 3.6, 0.95);
+  c.lineTo(-3.6, 0.95);
+  c.quadraticCurveTo(-4.1, 0.95, -4.2, 0.55);
+  c.closePath();
+  c.fill();
+  c.strokeStyle = '#ffb59d';
+  c.lineWidth = 0.13;
+  c.beginPath();
+  c.moveTo(-4.5, -1.02);
+  c.bezierCurveTo(-4, -0.45, 4, -0.45, 4.5, -1.02);
+  c.stroke();
+  for (const [color, tall] of [
+    ['#f2703a', 0.72],
+    ['#ffc83d', 0.42]
+  ] as const) {
+    c.fillStyle = color;
+    c.beginPath();
+    c.moveTo(-3.7, 1.75);
+    for (let i = 0; i < 9; i++) {
+      const x = -3.7 + i * 0.82;
+      const h = tall + Math.sin(time * 9 + i * 2.1) * 0.12;
+      c.quadraticCurveTo(x + 0.1, 1.5, x + 0.41, 1.75 - h);
+      c.quadraticCurveTo(x + 0.72, 1.5, x + 0.82, 1.75);
+    }
+    c.fill();
+  }
+}
+
+function star(c: Ctx, r: number, color: string): void {
+  c.fillStyle = color;
+  c.beginPath();
+  for (let i = 0; i < 20; i++) {
+    const q = i % 2 ? r * 0.55 : r;
+    c.lineTo(Math.cos((i * TAU) / 20) * q, Math.sin((i * TAU) / 20) * q);
+  }
+  c.closePath();
+  c.fill();
 }
 
 interface Bit {
@@ -309,7 +255,19 @@ interface Bit {
   vx: number;
   vy: number;
   life: number;
+  size: number;
   color: string;
+}
+interface Mate {
+  id: number;
+  x: number;
+  y: number;
+  /** Seconds since it popped. */
+  age: number;
+}
+interface Spot {
+  x: number;
+  y: number;
 }
 
 export class View {
@@ -319,25 +277,37 @@ export class View {
   /** Height at the lower edge of the picture. */
   private low = -3;
   private bits: Bit[] = [];
-  private time = 0;
+  private rings: { x: number; y: number; age: number }[] = [];
+  private shouts: { x: number; y: number; age: number; text: string }[] = [];
+  private mates: Mate[] = [];
+  /** Where the popcorn was, newest first. */
+  private trail: Spot[] = [];
+  private time = 1;
+  private shake = 0;
   private mood: { face: Face; until: number } = { face: 'froh', until: 0 };
   calm = false;
   zoom = 1;
   /** Whether the way so far is shown at the side. */
   scale = true;
+  /** Shows that the plates can be tapped already. */
+  nudge = false;
+  /** Lower edge of the task and the note, in pixels; plates appear below it. */
+  top = 0;
 
   size(w: number, h: number): void {
     this.w = w;
     this.h = h;
-    // At least as much height as one bounce and the plates above need.
+    // At least as much height as the plates and the question need.
     this.u = Math.min(w / (WIDTH + 0.4), h / 10.5) * this.zoom;
   }
-  /** Column of the world under a place on the screen, from 0 to 1. */
-  column(x: number): number {
-    return (x * this.w - this.w / 2) / this.u + WIDTH / 2;
+  /** Place in the world under a place on the screen. */
+  column(px: number): number {
+    return (px - this.w / 2) / this.u + WIDTH / 2;
   }
-  jumpTo(c: Climb, below = 3): void {
-    this.low = c.y - below;
+  jumpTo(c: Climb, below = this.under()): void {
+    this.low = (c.flying ? c.y : c.base) - below;
+    this.trail = [];
+    this.mates = c.crew.map((id, i) => ({ id, ...this.place(c, i), age: 9 }));
   }
   feel(face: Face, secs: number): void {
     this.mood = { face, until: this.time + secs };
@@ -347,104 +317,309 @@ export class View {
       this.bits.push({
         x,
         y,
-        vx: (Math.random() - 0.5) * 9,
-        vy: Math.random() * 9 + 1,
+        vx: (Math.random() - 0.5) * 11,
+        vy: Math.random() * 10 + 1,
         life: 1,
+        size: 0.09 + Math.random() * 0.1,
         color: colors[i % colors.length]!
       });
   }
+  /** Something pops: a flash, a ring and crumbs. */
+  pop(x: number, y: number, n: number): void {
+    this.rings.push({ x, y, age: 0 });
+    this.burst(x, y, ['#ffd36b', '#fff8e4', '#fffdf6', '#f2a65a'], n);
+    if (!this.calm) this.shake = 1;
+  }
 
-  draw(c: Ctx, climb: Climb, dpr: number): void {
-    this.time += 1 / 60;
+  /** Big letters over a plate. */
+  shout(x: number, y: number, text: string): void {
+    this.shouts.push({ x, y, age: 0, text });
+  }
+
+  /** A friend that comes back from far below. */
+  fetched(id: number, c: Climb): void {
+    this.mates.push({ id, x: id % 2 ? 9 : 1, y: c.y - 8, age: 0 });
+    this.shout(Math.max(3, Math.min(7, c.x)), c.y + 1, `${NAMES[id]!}!`);
+  }
+  /** A friend turns golden. */
+  glow(id: number): void {
+    const m = this.mates.find(m => m.id === id);
+    if (!m) return;
+    m.age = 0;
+    this.pop(m.x, m.y + 0.4, 24);
+  }
+
+  /** How much is to be seen below the ground of the floor. */
+  private under(): number {
+    return 1.7 + Math.max(0, this.h / this.u - 10.5) * 0.3;
+  }
+  /** Where friend number `i` of the crew stands on the ground. */
+  private place(c: Climb, i: number): Spot {
+    const n = c.crew.length;
+    const row = i % 2;
+    const each = Math.ceil(n / 2);
+    const step = Math.min(1.15, 8.4 / Math.max(1, each - 1));
+    const x =
+      5 +
+      (Math.floor(i / 2) - (each - 1) / 2) * step +
+      (row - 0.5) * step * 0.5;
+    const hop = Math.abs(Math.sin(this.time * (c.done ? 3.6 : 5) + i * 1.9));
+    const high = c.done ? 1.6 + hash(i) * 1.8 : 0.35;
+    return { x, y: c.base + hop * high + row * 0.25 };
+  }
+  /** The swarm: a wedge in a caramel flight, a trail or a row otherwise. */
+  private follow(c: Climb): void {
+    this.trail.unshift({ x: c.x, y: c.y });
+    this.trail.length = Math.min(this.trail.length, 90);
+    for (const id of c.crew)
+      if (!this.mates.some(m => m.id === id))
+        this.mates.push({ id, ...this.waiting(c, id), age: 0 });
+    this.mates.forEach((m, i) => {
+      m.age += 1 / 60;
+      let to: Spot;
+      let pull = 0.2;
+      const late = this.trail[Math.min(this.trail.length - 1, 5 + i * 2)]!;
+      if (c.flying) {
+        const side = i % 2 ? 1 : -1;
+        const row = Math.floor(i / 2) + 1;
+        const wide = Math.min(3.6, row * 0.62) * side;
+        to = {
+          x: late.x + wide + Math.sin(this.time * 4 + i) * 0.12,
+          y: c.y - row * 0.5 - 0.35
+        };
+        pull = 0.3;
+      } else if (c.air) {
+        const a = i * 2.4 + this.time * 1.5;
+        const r = 0.55 * Math.sqrt(i + 1);
+        to = {
+          x: late.x + Math.cos(a) * r,
+          y: Math.max(c.base - 9, late.y - 0.9 + Math.sin(a) * r * 0.6)
+        };
+      } else {
+        to = this.place(c, i);
+        if (c.done) pull = 0.4;
+      }
+      m.x += (Math.max(0.4, Math.min(9.6, to.x)) - m.x) * pull;
+      m.y += (to.y - m.y) * pull;
+    });
+  }
+  /** The place on its floor where a friend waits as a corn. */
+  private waiting(c: Climb, id: number): Spot {
+    return {
+      x: id % 2 ? 6.62 : 3.38,
+      y: (id === c.floor ? c.base : groundOf(id)) + PLATE + 0.75
+    };
+  }
+
+  draw(c: Ctx, climb: Climb, dpr: number, still = false): void {
+    if (!still) {
+      this.time += 1 / 60;
+      this.follow(climb);
+      this.shake *= 0.86;
+    }
     const u = this.u;
     const tall = this.h / u;
-    // Keeps the popcorn in the lower part, and the ground it can fall to.
-    const base = Math.min(climb.floor, FLOORS) * FLOOR;
-    const want = Math.max(
-      climb.y - tall * 0.5,
-      Math.min(base - 2.2, climb.y - tall * 0.28)
-    );
-    this.low += (want - this.low) * 0.09;
-    const y = (v: number): number => this.h - (v - this.low) * u;
+    // Hurries ahead to the new plates and never loses the popcorn.
+    const want = climb.flying
+      ? climb.y - tall * 0.36
+      : Math.min(climb.base - this.under(), climb.y - 1.3);
+    if (!still) this.low += (want - this.low) * (climb.flying ? 0.13 : 0.16);
+    if (climb.flying || climb.air) this.low = Math.min(this.low, climb.y - 0.9);
+    const low = this.low + Math.sin(this.time * 70) * this.shake * 0.12;
+    const y = (v: number): number => this.h - (v - low) * u;
     const cx = this.w / 2;
-    const floor = (this.low + tall / 2) / FLOOR;
 
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const [top, bottom] = sky(floor);
+    const [top, bottom] = sky(floorAt(low + tall / 2));
     c.fillStyle = down(c, 0, this.h, top, bottom);
     c.fillRect(0, 0, this.w, this.h);
     this.scenery(c);
 
     const put = (x: number, v: number, paint: () => void): void => {
       const py = y(v);
-      if (py < -4 * u || py > this.h + 6 * u) return;
+      if (py < -5 * u || py > this.h + 6 * u) return;
       c.save();
       c.translate(cx + (x - WIDTH / 2) * u, py);
       c.scale(u, u);
       paint();
       c.restore();
     };
-    for (const p of climb.pads)
-      if (p.kind === 'ground')
-        put(WIDTH / 2, p.y, () => ground(c, Math.round(p.y / FLOOR)));
-    for (const p of climb.pads)
-      if (p.kind !== 'ground') put(climb.at(p), p.y, () => step(c, p));
+    const shown = (v: number): number =>
+      Math.max(0, Math.min(1, (y(v) - this.top) / (u * 1.3)));
+    if (climb.flying && !this.calm) this.wind(c);
+    for (const f of [climb.floor - 1, climb.floor])
+      if (f >= 0)
+        put(5, groundOf(f), () => {
+          if (f && f < FLOORS && f === climb.floor)
+            c.globalAlpha = shown(groundOf(f) + 1);
+          ground(c, f);
+          if (f === 0) pot(c, false, this.time);
+        });
+
     for (const s of climb.candy)
       if (!s.gone) put(s.x, s.y, () => caramel(c, this.time + s.x));
 
-    const face: Face =
-      this.mood.until > this.time
-        ? this.mood.face
-        : climb.vy > 16
-          ? 'jubelt'
-          : climb.vy < -11
-            ? 'staunt'
-            : 'froh';
-    put(climb.x, climb.y + RADIUS, () => {
-      c.rotate(climb.vx * 0.025);
-      popcorn(
-        c,
-        RADIUS * 0.92,
-        face,
-        this.time,
-        Math.max(-1, Math.min(1, climb.vy / 14))
-      );
+    const happy = this.mood.until > this.time && this.mood.face === 'jubelt';
+    const face = (i: number): Face =>
+      climb.flying || climb.done || happy
+        ? 'jubelt'
+        : climb.missed && i % 3 === 0
+          ? 'staunt'
+          : 'froh';
+    this.mates.forEach((m, i) => {
+      // Shoots up in size for a moment when it pops.
+      const size = 0.4 * (1 + Math.max(0, 0.5 - m.age) * 1.6);
+      put(m.x, m.y + 0.42, () => {
+        c.rotate(Math.sin(this.time * 6 + i) * 0.12);
+        friend(c, m.id, size, face(i), this.time, climb.friends[m.id]! > 1);
+      });
     });
 
+    const hero = (): void => {
+      const look: Face =
+        this.mood.until > this.time
+          ? this.mood.face
+          : climb.flying || climb.vy > 14 || climb.done
+            ? 'jubelt'
+            : climb.vy < -11
+              ? 'staunt'
+              : 'froh';
+      if (climb.chain > 1 && !this.calm)
+        this.trail.slice(1, 16).forEach((t, i) =>
+          put(t.x, t.y + RADIUS, () => {
+            c.globalAlpha = 0.5 * (1 - i / 15);
+            c.fillStyle = i % 2 ? '#ffd36b' : '#ff9d3c';
+            circle(c, 0, 0, RADIUS * (1.25 - i * 0.06));
+            c.fill();
+          })
+        );
+      put(climb.x, climb.y + RADIUS, () => {
+        c.rotate(climb.vx * 0.025);
+        const stretch = Math.max(-1, Math.min(1, climb.vy / 14));
+        if (climb.floor === 0) corn(c, RADIUS * 1.05, look, this.time);
+        else popcorn(c, RADIUS * 1.05, look, this.time, stretch);
+      });
+    };
+    // Below the edge of the plates it is behind them and hides no number.
+    const below = !climb.flying && climb.y < climb.base + PLATE - 0.02;
+    if (below) hero();
+    climb.plates.forEach((p, i) => {
+      const beat = this.nudge ? Math.sin(this.time * 6 - (i % 3) * 1.1) : 0;
+      const up = Math.max(0, beat) * 0.22;
+      put(p.x, p.y + up, () => {
+        // New ones appear below the task and never pass behind it.
+        if (!p.broken) c.globalAlpha = shown(p.y);
+        plate(c, p);
+      });
+    });
+    if (climb.floor < FLOORS && !climb.flying) {
+      const f = climb.floor;
+      const at = this.waiting(climb, f);
+      const lost = climb.missed && f > 0;
+      put(at.x, at.y + Math.sin(this.time * 3) * 0.12, () => {
+        const there = shown(at.y);
+        c.globalAlpha = there;
+        c.fillStyle = 'rgba(255, 250, 240, 0.55)';
+        circle(c, 0, 0, 0.72);
+        c.fill();
+        c.rotate(Math.sin(this.time * 9) * (lost ? 0 : 0.1));
+        c.globalAlpha = there * (lost ? 0.5 : 1);
+        corn(c, 0.46, lost ? 'staunt' : 'froh', this.time + 1);
+      });
+    }
+
+    if (!below) hero();
+    if (climb.floor <= 1) put(5, 0, () => pot(c, true, this.time));
+
+    this.rings = this.rings.filter(r => r.age < 0.35);
+    for (const r of this.rings) {
+      put(r.x, r.y, () => {
+        const t = r.age / 0.35;
+        c.globalAlpha = 1 - t;
+        c.strokeStyle = '#fffdf2';
+        c.lineWidth = 0.5 * (1 - t);
+        circle(c, 0, 0, 0.5 + t * 2.6);
+        c.stroke();
+        if (r.age < 0.07) {
+          c.globalAlpha = 1;
+          star(c, 1.75, '#ffd36b');
+          star(c, 1.25, '#fffdf2');
+        }
+      });
+      if (!still) r.age += 1 / 60;
+    }
     this.bits = this.bits.filter(b => b.life > 0);
     for (const b of this.bits) {
-      b.x += b.vx / 60;
-      b.y += b.vy / 60;
-      b.vy -= 14 / 60;
-      b.life -= 0.018;
+      if (!still) {
+        b.x += b.vx / 60;
+        b.y += b.vy / 60;
+        b.vy -= 14 / 60;
+        b.life -= 0.018;
+      }
       put(b.x, b.y, () => {
         c.globalAlpha = Math.max(0, Math.min(1, b.life * 2));
         c.fillStyle = b.color;
-        circle(c, 0, 0, 0.13);
+        circle(c, 0, 0, b.size);
         c.fill();
       });
+    }
+    this.shouts = this.shouts.filter(t => t.age < 0.9);
+    for (const t of this.shouts) {
+      put(t.x, t.y + 1.2 + t.age * 1.6, () => {
+        const size = 1.5 * Math.min(1, 0.3 + t.age * 7);
+        c.globalAlpha = Math.min(1, (0.9 - t.age) * 4);
+        c.rotate(-0.1);
+        for (let i = 0; i < 8; i++)
+          label(
+            c,
+            t.text,
+            Math.cos((i * TAU) / 8) * 0.09,
+            Math.sin((i * TAU) / 8) * 0.09,
+            size,
+            '#3a1f3d'
+          );
+        label(c, t.text, 0, 0, size, '#ffd36b');
+      });
+      if (!still) t.age += 1 / 60;
     }
     if (this.scale) this.progress(c, climb);
   }
 
-  /** Slim scale at the side, from the pot to the moon. */
+  /** Streaks that show the speed of a caramel flight. */
+  private wind(c: Ctx): void {
+    c.fillStyle = 'rgba(255, 255, 255, 0.35)';
+    for (let i = 0; i < 12; i++) {
+      const long = this.h * (0.1 + hash(i) * 0.12);
+      const at = (hash(i + 40) + this.time * (1.1 + hash(i + 9))) % 1.3;
+      box(c, hash(i + 20) * this.w, at * this.h - long, 3, long, 1.5);
+      c.fill();
+    }
+  }
+
+  /** One dot for every floor at the side, coloured where a friend came along. */
   private progress(c: Ctx, climb: Climb): void {
-    const x = this.w - 16;
-    const y0 = this.h - 26;
+    const x = this.w - 13;
+    const y0 = this.h - 20;
     const y1 = Math.min(150, this.h * 0.3);
-    c.fillStyle = 'rgba(255, 250, 240, 0.6)';
-    box(c, x - 3, y1, 6, y0 - y1, 3);
-    c.fill();
-    const t = Math.min(1, climb.y / (FLOORS * FLOOR));
-    c.fillStyle = '#d8402f';
-    box(c, x - 3, y0 - (y0 - y1) * t, 6, (y0 - y1) * t, 3);
-    c.fill();
+    const gap = (y0 - y1) / FLOORS;
+    const r = Math.min(4.5, gap * 0.36);
+    for (let i = 0; i < FLOORS; i++) {
+      const friend = climb.crew.includes(i);
+      c.fillStyle = friend
+        ? '#ffc83d'
+        : i < climb.floor
+          ? 'rgba(58, 31, 61, 0.35)'
+          : 'rgba(255, 250, 240, 0.75)';
+      circle(c, x, y0 - i * gap, friend ? r * 1.25 : r);
+      c.fill();
+    }
     c.fillStyle = '#fff3b8';
-    circle(c, x, y1 - 6, 9);
+    circle(c, x, y1 - 4, 9);
     c.fill();
-    c.fillStyle = '#fff8e4';
-    circle(c, x, y0 - (y0 - y1) * t, 7);
-    c.fill();
+    c.save();
+    c.translate(x, y0 - Math.min(FLOORS, climb.floor) * gap);
+    popcorn(c, 7, 'froh', 0);
+    c.restore();
   }
 
   private scenery(c: Ctx): void {
@@ -457,7 +632,7 @@ export class View {
     const first = Math.floor(deep / slot) - 1;
     for (let r = first; r < first + this.h / u / slot + 3; r++) {
       // Which floor of the real world this part of the background belongs to.
-      const floor = (r * slot) / 0.55 / FLOOR;
+      const floor = floorAt((r * slot) / 0.55);
       for (let k = 0; k < cols; k++) {
         const n = r * 31 + k * 7;
         const px = (k + 0.2 + hash(n) * 0.5) * u * 5 - u * 1.5;
@@ -482,7 +657,7 @@ export class View {
 }
 
 function shelf(c: Ctx, n: number): void {
-  c.globalAlpha = 0.38;
+  c.globalAlpha = 0.55;
   c.fillStyle = '#c08848';
   box(c, 0, 0, 3.6, 0.18, 0.06);
   c.fill();
