@@ -105,7 +105,8 @@ edit)` changes the progress of a game, safely with two open tabs.
 - Understood within seconds: a title (`h1`) with one sentence, one big button, and the
   first task comes at once. No shop, currency or daily gift that is needed
   before the fun starts.
-- Moves in `step`, not while drawing, so that it looks the same on every screen.
+- Everything that matters moves in `step`, not while drawing. Only decoration such
+  as confetti may count pictures: it gets slower where fewer are drawn.
 - Works with a finger, with the keyboard, upright and sideways, from 360 pixels
   width. Pauses when the page is hidden or loses the focus.
 - Looks like the same kitchen: cream, tomato red, butter yellow, warm ink, soft
