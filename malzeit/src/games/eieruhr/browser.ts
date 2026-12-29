@@ -23,7 +23,24 @@ export async function play(p: Page): Promise<string> {
     await p.evaluate(`pump(30)`);
   }
   await fits(p);
-  await p.evaluate(`pump(60 * 101)`);
-  const s = (await saved(p, 'eieruhr')) as { best?: number } | undefined;
-  return s?.best === 5 ? '' : `counted ${s?.best} instead of 5`;
+  // A mistake: the solution and the own answer side by side, at their widest.
+  for (const k of ['9', '9', '9', 'Enter']) await p.keyboard.press(k);
+  await p.evaluate(
+    `document.querySelector('.ask').firstChild.textContent = '12 · 12 = 144'`
+  );
+  const tight = await p.evaluate(() => {
+    const ask = document.querySelector('.ask.learn')!;
+    return ask.scrollWidth > ask.clientWidth;
+  });
+  if (tight) return 'the solution does not fit';
+  // Until the bell, then the party.
+  await p.evaluate(`pump(60 * 104)`);
+  await p.locator('.quizcard').waitFor({ state: 'hidden' });
+  await p.evaluate(`pump(60 * 5)`);
+  await p.locator('.hatched').waitFor();
+  const s = (await saved(p, 'eieruhr')) as
+    { best?: number; chicks?: number } | undefined;
+  return s?.best === 5 && s.chicks === 5
+    ? ''
+    : `counted ${s?.best} and ${s?.chicks} chicks instead of 5`;
 }
