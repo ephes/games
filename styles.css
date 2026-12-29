@@ -217,9 +217,14 @@ dd {
   list-style: none;
 }
 
+.malzeit li {
+  display: flex;
+  flex-direction: column;
+}
+
 .malzeit li a {
   display: block;
-  height: 100%;
+  flex: 1;
   border-radius: 18px;
   text-decoration: none;
 }
@@ -246,9 +251,66 @@ h3 {
   text-decoration-thickness: 3px;
 }
 
+.malzeit h3,
+.malzeit li p {
+  hyphens: auto;
+}
+
 .malzeit li p {
   font-size: 16px;
   text-wrap: pretty;
+}
+
+button {
+  min-height: 44px;
+  border: 3px solid currentColor;
+  border-radius: 14px;
+  background: var(--paper);
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--yellow);
+}
+
+button:focus-visible {
+  outline: 4px solid var(--ink);
+  outline-offset: 3px;
+}
+
+[data-film] {
+  margin-top: 12px;
+}
+
+dialog {
+  margin: auto;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+}
+
+dialog::backdrop {
+  background: #1d2b4fd9;
+}
+
+dialog video {
+  display: block;
+  height: min(calc(100dvh - 100px), calc((100vw - 32px) * 16 / 9));
+  aspect-ratio: 9 / 16;
+  border-radius: 18px;
+  background: var(--ink);
+}
+
+dialog button {
+  width: 100%;
+  margin-top: 10px;
 }
 
 footer {
@@ -307,6 +369,29 @@ footer a {
 
   .malzeit li p {
     font-size: 17px;
+  }
+
+  /* Beside the picture, under the text. */
+  .malzeit li {
+    display: grid;
+    grid-template-columns: 38% minmax(0, 1fr);
+    column-gap: 16px;
+  }
+
+  .malzeit li a {
+    grid-area: 1 / 1 / 2 / 3;
+    padding-bottom: 0;
+  }
+
+  .malzeit li a p {
+    padding-bottom: 58px;
+  }
+
+  [data-film] {
+    grid-area: 1 / 2;
+    align-self: end;
+    margin: 0;
+    z-index: 1;
   }
 
   .board {
