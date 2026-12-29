@@ -578,7 +578,7 @@ function mount(root: HTMLElement, app: App): () => void {
           break;
         case 'sniff':
           audio.tick();
-          say('Schnüff! Nur ein Becher?', 1900, 'alarm');
+          say('Schnüff! Nur ein Becher?', 2400, 'alarm');
           break;
         case 'whir':
           audio.play(SONG);

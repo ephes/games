@@ -36,7 +36,7 @@ const CROUCH = 0.4;
 const BREATH = 7;
 const MUNCH = 1.5;
 /** Seconds it sniffs at the cup the thief has slipped under. */
-const SNIFF = 1.5;
+const SNIFF = 2.2;
 /** Metres a second on the way back to its cushion. */
 const STROLL = 5;
 /** Closer to the nest than this the cat is not woken by steps. */
