@@ -188,6 +188,7 @@ export class View {
       if (roomy) this.guests(c, wide, true);
       this.confetti(c, wide, front / u);
     }
+    if (this.open) this.sign(c, this.open, wide);
     c.restore();
   }
 
@@ -432,21 +433,23 @@ export class View {
         half(c, r, o.n, top);
         c.restore();
       }
-    if (go === 0 && o.t > 5) {
-      // Close to the task and in front of nothing that counts.
-      const text = `${nameOf(o.n)}!`;
-      const high = Math.min(0.6, (wide - 1.2) / (text.length * 0.6));
-      const w = text.length * high * 0.62 + 0.8;
-      const s = Math.min(1, (o.t - 5) / 9);
-      c.save();
-      c.translate(Math.min(x, wide / 2 - w / 2 - 0.1), -0.5);
-      c.scale(s, s);
-      c.fillStyle = INK;
-      box(c, -w / 2, -0.45, w, 0.9, 0.45);
-      c.fill();
-      label(c, text, 0, 0, high, '#fffaf0');
-      c.restore();
-    }
+  }
+
+  /** The name of who hatched, close to the task and in front of everybody. */
+  private sign(c: Ctx, o: { t: number; n: number }, wide: number): void {
+    if (o.t <= 5 || o.t >= SHOW) return;
+    const text = `${nameOf(o.n)}!`;
+    const high = Math.min(0.6, (wide - 1.2) / (text.length * 0.6));
+    const w = text.length * high * 0.62 + 0.8;
+    const s = Math.min(1, (o.t - 5) / 9);
+    c.save();
+    c.translate(Math.min(EGG.x, wide / 2 - w / 2 - 0.1), -0.5);
+    c.scale(s, s);
+    c.fillStyle = INK;
+    box(c, -w / 2, -0.45, w, 0.9, 0.45);
+    c.fill();
+    label(c, text, 0, 0, high, '#fffaf0');
+    c.restore();
   }
 
   /**
