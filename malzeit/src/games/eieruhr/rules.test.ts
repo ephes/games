@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Facts, grade, Trainer } from '../../core/tasks.ts';
+import { friend, friendsOf, KINDS, missing, nameOf } from './brood.ts';
+import { readProgress } from './index.ts';
 import { Exam, LOOK, SECONDS, Sprint } from './quiz.ts';
 import { seeded } from '../../../tests/seeded.ts';
 
@@ -74,5 +76,43 @@ describe('table exam', () => {
     expect(last).toBe(first);
     expect(e.right).toBe(10);
     expect(e.seal).toBe(2);
+  });
+});
+
+describe('what hatches', () => {
+  it('opens a big egg with every tenth chick', () => {
+    expect([0, 9, 10, 19, 20, 134].map(friendsOf)).toEqual([0, 0, 1, 1, 2, 13]);
+    expect([0, 1, 9, 10, 34].map(missing)).toEqual([10, 9, 1, 10, 6]);
+  });
+
+  it('brings every kind once before one comes back with a hat', () => {
+    const first = KINDS.map((_, n) => friend(n));
+    expect(new Set(first.map(f => f.kind)).size).toBe(KINDS.length);
+    expect(first.some(f => f.hat)).toBe(false);
+    expect(friend(KINDS.length)).toEqual({ kind: 0, hat: true });
+    expect(nameOf(0)).toBe('Ein Pinguin');
+    expect(nameOf(KINDS.length)).toBe('Ein Pinguin mit Hut');
+  });
+
+  it('rewards slow children too: a table alone fills an egg', () => {
+    const e = new Exam(7, 10, trainer(), seeded(2));
+    while (!e.done) e.answer(e.task.result);
+    expect(friendsOf(e.right)).toBe(1);
+  });
+});
+
+describe('saved progress', () => {
+  it('reads saves from before there were chicks', () => {
+    expect(readProgress({ best: 23, seals: { 7: 3, 8: 9 } })).toEqual({
+      best: 23,
+      seals: { 7: 3 },
+      chicks: 0
+    });
+  });
+
+  it('survives damage', () => {
+    for (const chicks of [-3, Number.NaN, '12', null, Infinity])
+      expect(readProgress({ chicks }).chicks).toBe(0);
+    expect(readProgress({ chicks: 34.7 }).chicks).toBe(34);
   });
 });

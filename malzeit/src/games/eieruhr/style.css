@@ -23,14 +23,48 @@
 }
 .tables {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 7px;
   width: 100%;
+}
+.album {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  justify-items: center;
+  gap: 4px 0;
+  width: 100%;
+  padding: 8px 4px;
+  border-radius: 14px;
+  background: #cfe5e4;
+}
+.portrait {
+  display: block;
+}
+.hatched {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 14px;
+  background: #cfe5e4;
+  line-height: 1.2;
+}
+.hatched p {
+  flex: 1 1 6.5em;
+  max-width: fit-content;
+  text-align: left;
+}
+/* The result leaves the dancers in view. */
+.panelwrap.low {
+  place-items: end center;
 }
 .table {
   display: grid;
   place-items: center;
-  min-height: 62px;
+  min-height: 56px;
   padding: 2px;
   border: 0;
   border-radius: 14px;
@@ -62,6 +96,13 @@
   .quizcard .ask {
     font-size: clamp(30px, 5.9vw, 50px);
   }
+  .panelwrap.low {
+    place-items: center end;
+    padding-right: calc(18px + env(safe-area-inset-right));
+  }
+  .low .panel {
+    width: min(46vw, 420px);
+  }
   .eieruhr .hud {
     right: min(calc(44vw + 24px), 404px);
   }
@@ -71,7 +112,19 @@
     gap: 8px;
     padding: 12px;
   }
-  .tables {
-    grid-template-columns: repeat(6, 1fr);
+  .album {
+    grid-template-columns: repeat(12, 1fr);
+  }
+  .result {
+    font-size: 50px;
+  }
+  .low .panel h2 {
+    font-size: 30px;
+  }
+  .low .go {
+    min-height: 50px;
+  }
+  .low .panel {
+    gap: 7px;
   }
 }

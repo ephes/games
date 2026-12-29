@@ -23,7 +23,14 @@ export async function play(p: Page): Promise<string> {
     await p.evaluate(`pump(30)`);
   }
   await fits(p);
-  await p.evaluate(`pump(60 * 101)`);
-  const s = (await saved(p, 'eieruhr')) as { best?: number } | undefined;
-  return s?.best === 5 ? '' : `counted ${s?.best} instead of 5`;
+  // Until the bell, then the party.
+  await p.evaluate(`pump(60 * 99)`);
+  await p.locator('.quizcard').waitFor({ state: 'hidden' });
+  await p.evaluate(`pump(60 * 5)`);
+  await p.locator('.hatched').waitFor();
+  const s = (await saved(p, 'eieruhr')) as
+    { best?: number; chicks?: number } | undefined;
+  return s?.best === 5 && s.chicks === 5
+    ? ''
+    : `counted ${s?.best} and ${s?.chicks} chicks instead of 5`;
 }

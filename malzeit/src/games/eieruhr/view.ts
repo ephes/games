@@ -10,205 +10,480 @@ import {
   poly,
   TAU
 } from '../../core/paint.ts';
+import { animal, bigEgg, chick, eggPath, half, INK } from './animals.ts';
+import { friendsOf, KINDS, nameOf, TEN } from './brood.ts';
 
-const INK = '#3a1f3d';
-const SHELLS = ['#fff4e0', '#f3cfa2', '#e8b487', '#fbe6c8', '#dfeae0'];
-
-function eggPath(c: Ctx, r: number): void {
-  c.beginPath();
-  c.moveTo(0, -r * 1.3);
-  c.bezierCurveTo(r * 0.72, -r * 1.3, r, -r * 0.35, r, r * 0.12);
-  c.bezierCurveTo(r, r * 0.72, r * 0.55, r, 0, r);
-  c.bezierCurveTo(-r * 0.55, r, -r, r * 0.72, -r, r * 0.12);
-  c.bezierCurveTo(-r, -r * 0.35, -r * 0.72, -r * 1.3, 0, -r * 1.3);
-  c.closePath();
-}
-
-export function egg(
-  c: Ctx,
-  r: number,
-  n: number,
-  face: Face | null,
-  time: number
-): void {
-  c.fillStyle = SHELLS[n % SHELLS.length]!;
-  eggPath(c, r);
-  c.fill();
-  c.fillStyle = 'rgba(120, 70, 40, 0.13)';
-  c.save();
-  c.clip();
-  circle(c, r * 0.5, r * 0.55, r * 1.1);
-  c.rect(-r * 2, -r * 2, r * 4, r * 4);
-  c.fill('evenodd');
-  c.restore();
-  if (face) faceOf(c, r * 0.95, face, time);
-}
+/** Steps, 60 a second. */
+const FLIGHT = 26;
+const SHOW = 100;
+const HOP = 34;
+const ROLL = 40;
 
 export interface Look {
   /** Seconds left, or null in an exam. */
   left: number | null;
   /** What stands on the timer in an exam. */
   sign: string;
-  /** Eggs so far and how many a carton holds. */
-  eggs: number;
-  slots: number;
+  /** The slate on the wall: a big number and a word below. */
+  count: number;
+  below: string;
+  /** The number beats the record. */
+  record: boolean;
 }
 
+/** Where things are, in units of the picture, 0 at the front of the table. */
+const TIMER = { x: -2.35, y: -2.5, r: 1.42 };
+const EGG = { x: 2.35, y: -2.5, r: 1.32 };
+const BACK = -3.3;
+
 export class View {
+  /** Told when a chick or somebody from a big egg arrives. */
+  heard: (who: 'chick' | 'friend') => void = () => {};
   private w = 1;
   private h = 1;
-  /** Part of the picture the task card leaves free. */
+  /** Part of the picture the task card leaves free, and where it moves to. */
   private room = { x: 0, y: 0, w: 1, h: 1 };
+  private goal = { x: 0, y: 0, w: 1, h: 1 };
   private time = 0;
+  /** Beats since the song began; everybody hops to it. */
+  private beat = 0;
+  private bpm = 0;
   private mood: { face: Face; until: number } = { face: 'froh', until: 0 };
-  private flying: { t: number; slot: number; n: number }[] = [];
-  private shake = 0;
+  /** The first chick shown and how many there are, those in the air too. */
+  private base = 0;
+  private chicks = 0;
+  private flying: { t: number; n: number }[] = [];
+  private shells: { t: number; n: number }[] = [];
+  /** The big egg that opens now. */
+  private open: { t: number; n: number } | null = null;
+  /** Steps since the present big egg rolled in. */
+  private fresh = ROLL;
+  private wobble = 0;
+  private rows = 1;
+  private crown = 0;
+  /** Steps since the bell, or -1. */
+  private bell = -1;
 
-  size(w: number, h: number, room: View['room']): void {
+  /** `glide` moves the picture over instead of jumping. */
+  size(w: number, h: number, room: View['room'], glide = false): void {
     this.w = w;
     this.h = h;
-    this.room = room;
+    this.goal = room;
+    if (!glide) this.room = room;
   }
   feel(face: Face, secs: number): void {
     this.mood = { face, until: this.time + secs };
   }
-  /** One more egg jumps into the carton. */
-  lay(eggs: number, slots: number): void {
-    this.flying.push({ t: 0, slot: (eggs - 1) % slots, n: eggs - 1 });
+  /** Starts with the chicks of the last unfinished ten. */
+  begin(chicks: number): void {
+    this.base = chicks - (chicks % TEN);
+    this.chicks = chicks;
+    this.flying = [];
+    this.shells = [];
+    this.open = null;
+    this.fresh = ROLL;
+    this.rows = 1;
+    this.crown = 0;
+    this.bell = -1;
+    this.bpm = 0;
+    this.beat = 0;
+  }
+  dance(bpm: number): void {
+    this.bpm = bpm;
+  }
+  /** One more egg flies and hatches. */
+  lay(): void {
+    this.flying.push({ t: 0, n: this.chicks++ });
     this.feel('jubelt', 0.7);
   }
-  ring(): void {
-    this.shake = 1;
+  crowned(): void {
+    this.crown = 1;
   }
-  clear(): void {
-    this.flying = [];
-    this.shake = 0;
+  ring(): void {
+    this.bell = 0;
+  }
+
+  /** 60 times a second, not while the game pauses. */
+  step(): void {
+    this.time += 1 / 60;
+    this.beat += this.bpm / 3600;
+    const near = (a: number, b: number): number => a + (b - a) * 0.13;
+    this.room = {
+      x: near(this.room.x, this.goal.x),
+      y: near(this.room.y, this.goal.y),
+      w: near(this.room.w, this.goal.w),
+      h: near(this.room.h, this.goal.h)
+    };
+    this.rows += (this.rowCount() - this.rows) * 0.14;
+    if (this.crown) this.crown++;
+    if (this.bell >= 0) this.bell++;
+    this.wobble = Math.max(0, this.wobble - 1 / 24);
+    this.fresh++;
+    for (const f of this.flying)
+      if (++f.t === FLIGHT) {
+        this.shells.push({ t: 0, n: f.n });
+        this.wobble = 1;
+        this.heard('chick');
+        if ((f.n + 1) % TEN === 0) {
+          this.open = { t: 0, n: friendsOf(f.n) };
+          this.heard('friend');
+        }
+      }
+    this.flying = this.flying.filter(f => f.t < FLIGHT);
+    for (const s of this.shells) s.t++;
+    this.shells = this.shells.filter(s => s.t < 40);
+    if (this.open && ++this.open.t === SHOW) this.fresh = 0;
+    if (this.open && this.open.t > SHOW + HOP) this.open = null;
+  }
+
+  private rowCount(): number {
+    return Math.max(1, Math.ceil((this.chicks - this.base) / TEN));
+  }
+  /** Chicks that have arrived; the others are still in the air. */
+  private get landed(): number {
+    return this.chicks - this.flying.length;
   }
 
   draw(c: Ctx, look: Look, dpr: number): void {
-    this.time += 1 / 60;
-    this.shake = Math.max(0, this.shake - 1 / 90);
-    const { room, time } = this;
+    const { room } = this;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const u = Math.min(room.w / 8.6, room.h / 6.9);
-    const mid = room.x + room.w / 2;
-    const table = room.y + room.h / 2 + u * 0.55;
-    this.kitchen(c, table, u);
-
+    const u = Math.min(room.w / 9.4, room.h / 6.6);
+    const spare = room.h - u * 6.6;
+    const front = room.y + room.h - spare * 0.42;
+    const wide = Math.min(room.w / u, 15);
+    this.kitchen(c, front + BACK * u, u);
     c.save();
-    c.translate(mid, table - u * 1.4);
-    if (this.shake > 0) {
-      c.translate(Math.sin(time * 60) * u * 0.07 * this.shake, 0);
-      c.rotate(Math.sin(time * 47) * 0.06 * this.shake);
-    }
+    c.translate(room.x + room.w / 2, front);
     c.scale(u, u);
+    if (this.open) this.rays(c, this.open.t);
+    this.slate(c, look);
+    // Without the keys there may be room for the guests in front.
+    const roomy = ((this.goal.h - u * 6.6) * 0.42) / u > 2.6;
+    if (this.party && !roomy) this.guests(c, wide, false);
     this.timer(c, look);
+    this.egg(c);
+    this.choir(c, wide);
+    for (const f of this.flying) this.flight(c, f, wide);
+    if (this.open) this.hatch(c, this.open, wide);
+    if (this.party) {
+      if (roomy) this.guests(c, wide, true);
+      this.confetti(c, wide, front / u);
+    }
     c.restore();
+  }
 
-    const cols = look.slots / 2;
-    const gap = Math.min(1.25, 7.8 / cols);
+  /** How high somebody hops, 0 to 1, each a little late in their own way. */
+  private hop(n: number): number {
+    const late = hash(n) * 0.16;
+    const b = this.bpm ? this.beat : this.time * 0.9;
+    return Math.abs(Math.sin((b - late) * Math.PI)) * (this.bpm ? 1 : 0.35);
+  }
+
+  /** Place 0 to 9 in row `row`, 10 for the friend at its end. */
+  private place(
+    row: number,
+    i: number,
+    wide: number
+  ): [number, number, number] {
+    const gap = (wide - 0.5) / 11.6;
+    const pitch = Math.min(0.82, 2.2 / Math.max(1, this.rows - 0.6));
+    const x = (i - 5) * gap - 0.1 + (row % 2 ? 0.12 : -0.12);
+    return [
+      i === TEN ? x + gap * 0.3 : x,
+      -0.22 - (this.rows - 1 - row) * pitch,
+      gap
+    ];
+  }
+
+  private choir(c: Ctx, wide: number): void {
+    const { base, landed } = this;
+    const all = Math.max(1, Math.ceil((landed - base) / TEN));
+    // More than eight rows would hide each other anyway.
+    for (let row = Math.max(0, all - 8); row < all; row++) {
+      const from = base + row * TEN;
+      const n = friendsOf(from);
+      if (from + TEN <= landed && this.open?.n !== n) {
+        const [x, y, gap] = this.place(row, TEN, wide);
+        this.shadow(c, x, y, gap * 0.6);
+        this.friendAt(c, x, y, Math.min(0.78, gap * 0.9), n);
+      }
+      for (let i = 0; i < TEN && from + i < landed; i++) {
+        const [x, y, gap] = this.place(row, i, wide);
+        const r = Math.min(0.5, gap * 0.52);
+        this.shadow(c, x, y, r * 0.8);
+        const s = this.shells.find(s => s.n === from + i);
+        const pop = s ? Math.min(1, 0.4 + s.t / 12) : 1;
+        const up = this.hop(from + i) * (this.party ? 0.6 : 0.2);
+        c.save();
+        c.translate(x, y - up);
+        c.scale(pop, pop);
+        chick(c, r, from + i, s || this.party ? up * 2 + 0.3 : 0);
+        c.restore();
+        if (s) this.crumbs(c, x, y - r, r, s.t);
+      }
+    }
+  }
+  private get party(): boolean {
+    return this.bell >= 0;
+  }
+  private shadow(c: Ctx, x: number, y: number, r: number): void {
+    c.fillStyle = 'rgba(90, 45, 25, 0.2)';
+    oval(c, x, y, r, r * 0.26);
+    c.fill();
+  }
+  private friendAt(c: Ctx, x: number, y: number, r: number, n: number): void {
+    const up = this.hop(n + 500) * (this.party ? 0.55 : 0.14);
     c.save();
-    c.translate(mid, table + u * 1.35);
-    c.scale(u, u);
-    this.carton(c, look, cols, gap);
+    c.translate(x, y - up);
+    if (this.party) c.rotate(Math.sin(this.beat * Math.PI + n) * 0.12);
+    animal(c, r, n, this.party || up > 0.09 ? 'jubelt' : 'froh', this.time);
     c.restore();
   }
 
-  private slot(i: number, cols: number, gap: number): [number, number] {
-    return [((i % cols) - (cols - 1) / 2) * gap, i < cols ? -0.35 : 0.5];
-  }
-
-  private carton(c: Ctx, look: Look, cols: number, gap: number): void {
-    const { eggs, slots } = look;
-    const w = cols * gap + 0.5;
-    // A full carton stays a moment, until the next egg comes.
-    const inside = eggs === 0 ? 0 : ((eggs - 1) % slots) + 1;
-    const first = eggs - inside;
-    c.fillStyle = 'rgba(58, 31, 61, 0.2)';
-    box(c, -w / 2 + 0.1, -0.35, w, 1.75, 0.3);
-    c.fill();
-    c.fillStyle = '#8d9aa5';
-    box(c, -w / 2, -0.75, w, 1, 0.25);
-    c.fill();
-    for (let r = 0; r < 2; r++) {
-      for (let i = r * cols; i < (r + 1) * cols; i++) {
-        const [x, y] = this.slot(i, cols, gap);
-        c.fillStyle = '#5f6d79';
-        oval(c, x, y + 0.02, gap * 0.4, 0.26);
-        c.fill();
-        if (i < inside) {
-          const fly = this.flying.find(f => f.slot === i && f.n === first + i);
-          if (fly) continue;
-          c.save();
-          c.translate(x, y - 0.2);
-          egg(c, gap * 0.36, first + i, null, 0);
-          c.restore();
-        }
-      }
-      c.fillStyle = r ? '#a7b3bd' : '#98a5b0';
-      const y = r ? 0.5 : -0.35;
+  /** Two halves of a small shell. */
+  private crumbs(c: Ctx, x: number, y: number, r: number, t: number): void {
+    const p = t / 40;
+    c.globalAlpha = Math.min(1, 2 - p * 2);
+    c.fillStyle = '#fff4e0';
+    for (const s of [-1, 1]) {
+      c.save();
+      c.translate(x + s * p * 0.7, y - Math.sin(p * 2.6) * 0.75 + p * 0.5);
+      c.rotate(s * p * 4);
       c.beginPath();
-      c.moveTo(-w / 2, y + 0.05);
-      for (let i = 0; i < cols; i++) {
-        const x = (i - (cols - 1) / 2) * gap;
-        c.lineTo(x - gap * 0.5, y - 0.06);
-        c.quadraticCurveTo(x, y + 0.42, x + gap * 0.5, y - 0.06);
-      }
-      c.lineTo(w / 2, y + 0.05);
-      c.lineTo(w / 2 - 0.12, y + 0.78);
-      c.lineTo(-w / 2 + 0.12, y + 0.78);
+      c.arc(0, 0, r * 0.75, 0, Math.PI);
+      c.lineTo(-r * 0.35, -r * 0.25);
+      c.lineTo(0, 0);
+      c.lineTo(r * 0.35, -r * 0.25);
       c.closePath();
       c.fill();
+      c.restore();
     }
-    const full = Math.floor((eggs - inside) / slots);
-    if (full)
-      label(
+    c.globalAlpha = 1;
+  }
+
+  private flight(c: Ctx, f: { t: number; n: number }, wide: number): void {
+    const i = f.n - this.base;
+    const [x, y, gap] = this.place(Math.floor(i / TEN), i % TEN, wide);
+    const t = f.t / FLIGHT;
+    const x0 = TIMER.x;
+    const y0 = TIMER.y - 2.6;
+    c.save();
+    c.translate(
+      x0 + (x - x0) * t,
+      y0 + (y - 0.4 - y0) * t * t - Math.sin(t * Math.PI) * 0.7
+    );
+    c.rotate((1 - t) * 6);
+    const r = Math.min(0.46, gap * 0.48);
+    eggPath(c, r);
+    c.fillStyle = '#fff4e0';
+    c.fill();
+    c.lineWidth = 0.05;
+    c.strokeStyle = 'rgba(120, 70, 40, 0.35)';
+    c.stroke();
+    c.restore();
+  }
+
+  /** The big egg waits beside the timer and gets a crack for every chick. */
+  private egg(c: Ctx): void {
+    if (this.open && this.open.t < SHOW) return;
+    const n = friendsOf(this.landed);
+    const cracks = this.landed % TEN;
+    const { x, y, r } = EGG;
+    const p = Math.min(1, this.fresh / ROLL);
+    const away = (1 - p) ** 2 * 5;
+    this.shadow(c, x + away, y, r * 0.9);
+    c.save();
+    c.translate(x + away, y);
+    // The closer to hatching, the more restless.
+    const nervous =
+      cracks > 6 ? Math.sin(this.time * 34) * 0.012 * (cracks - 6) : 0;
+    c.rotate(
+      away * 1.3 + nervous + Math.sin(this.wobble * 13) * 0.11 * this.wobble
+    );
+    c.translate(0, -r);
+    const grow = 1 + this.wobble * 0.07;
+    c.scale(grow, grow);
+    bigEgg(c, r, n, cracks);
+    c.restore();
+  }
+
+  /** Light behind somebody new, and behind all that has to stay readable. */
+  private rays(c: Ctx, t: number): void {
+    if (t >= SHOW) return;
+    c.save();
+    c.translate(EGG.x - 0.35, EGG.y - 1.4);
+    c.globalAlpha = Math.min(1, t / 8, (SHOW - t) / 14) * 0.9;
+    c.fillStyle = '#ffd36b';
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU + t * 0.012;
+      const b = a + 0.26;
+      poly(
         c,
-        full === 1 ? '+ 1 volle Schachtel' : `+ ${full} volle Schachteln`,
         0,
-        1.05,
-        0.36,
-        INK
+        0,
+        Math.cos(a) * 3.4,
+        Math.sin(a) * 3.4,
+        Math.cos(b) * 3.4,
+        Math.sin(b) * 3.4
       );
-    this.flying = this.flying.filter(f => (f.t += 1 / 26) < 1);
-    for (const f of this.flying) {
-      if (f.n >= eggs) continue;
-      const [x, y] = this.slot(f.slot, cols, gap);
-      const t = f.t;
+      c.fill();
+    }
+    c.restore();
+  }
+
+  /** Somebody comes out of the big egg, says hello and joins the row. */
+  private hatch(c: Ctx, o: { t: number; n: number }, wide: number): void {
+    const { x, y, r } = EGG;
+    const t = o.t / 60;
+    const row = o.n - friendsOf(this.base);
+    const [tx, ty, gap] = this.place(row, TEN, wide);
+    const go = Math.min(1, Math.max(0, (o.t - SHOW) / HOP));
+    const pop = Math.min(1, o.t / 11);
+    const big =
+      1.25 * (pop < 1 ? pop * (2.1 - pop * 1.1) : 1 + Math.sin(t * 9) * 0.02);
+    const size = big + (Math.min(0.78, gap * 0.9) - big) * go;
+    const cx = x - 0.35;
+    const up =
+      go > 0
+        ? Math.sin(go * Math.PI) * 1.5
+        : Math.abs(Math.sin(t * 6)) * 0.28 * Math.max(0, 1 - t * 0.5);
+    c.save();
+    c.translate(cx + (tx - cx) * go, y + (ty - y) * go - up);
+    animal(c, size, o.n, 'jubelt', this.time);
+    c.restore();
+    // The shell flies to both sides.
+    if (t < 0.9)
+      for (const top of [true, false]) {
+        const s = top ? 1 : -1;
+        c.save();
+        c.globalAlpha = Math.min(1, (0.9 - t) * 4);
+        c.translate(
+          x + s * t * 3,
+          y - r + (top ? -t * 5 + t * t * 7 : t * t * 3)
+        );
+        c.rotate(s * t * 3);
+        half(c, r, o.n, top);
+        c.restore();
+      }
+    if (go === 0 && o.t > 5) {
+      const text = `${nameOf(o.n)}!`;
+      const w = text.length * 0.36 + 0.7;
+      const s = Math.min(1, (o.t - 5) / 9);
       c.save();
-      c.translate(
-        x * t,
-        -3.4 + (y - 0.2 + 3.4) * t - Math.sin(t * Math.PI) * 1.4
-      );
-      c.rotate((1 - t) * 5);
-      egg(c, 0.4, f.n, 'jubelt', this.time);
+      c.translate(Math.min(cx, wide / 2 - w / 2 - 0.1), y - 3.55);
+      c.scale(s, s);
+      c.fillStyle = INK;
+      box(c, -w / 2, -0.42, w, 0.84, 0.42);
+      c.fill();
+      label(c, text, 0, 0, 0.56, '#fffaf0');
       c.restore();
     }
   }
 
-  private timer(c: Ctx, look: Look): void {
-    const r = 1.75;
-    const { time } = this;
-    c.fillStyle = 'rgba(58, 31, 61, 0.22)';
-    oval(c, 0.1, r * 0.98, r * 0.85, 0.26);
+  /**
+   * Everybody who hatched in earlier rounds comes to the party as well: to the
+   * front if the table is empty there, otherwise to the back.
+   */
+  private guests(c: Ctx, wide: number, roomy: boolean): void {
+    const before = friendsOf(this.base);
+    const n = Math.min(before, KINDS.length);
+    const cols = roomy ? Math.min(n, 5) : n;
+    for (let i = 0; i < n; i++) {
+      const p = Math.min(1, Math.max(0, (this.bell - 4 - i * 3) / 26));
+      if (!p) continue;
+      const row = Math.floor(i / cols);
+      const inRow = Math.min(cols, n - row * cols);
+      const at = (i % cols) - (inRow - 1) / 2;
+      const x = roomy
+        ? at * Math.min(2, (wide - 0.4) / cols)
+        : (at / Math.max(1, n - 1)) * (wide - 1.5);
+      const y = roomy ? 2.1 + row * 1.35 : BACK + 0.3 + (i % 2) * 0.3;
+      const away = (1 - p) ** 2 * (x < 0 ? -6 : 6);
+      this.shadow(c, x + away, y, 0.6);
+      this.friendAt(c, x + away, y, roomy ? 0.88 : 0.6, before - n + i);
+    }
+  }
+  private confetti(c: Ctx, wide: number, high: number): void {
+    const t = this.bell / 60;
+    for (let i = 0; i < 90; i++) {
+      const s = t - hash(i + 70) * 1.5;
+      if (s < 0) continue;
+      const y = -high - 0.3 + s * (3.4 + hash(i + 9) * 2.2);
+      c.save();
+      c.translate((hash(i) - 0.5) * wide + Math.sin(s * 3 + i) * 0.25, y);
+      c.rotate(s * 4 + i);
+      c.fillStyle = ['#d8402f', '#ffd36b', '#fffaf0', '#93c83e', '#f07aa8'][
+        i % 5
+      ]!;
+      c.fillRect(-0.12, -0.08, 0.24, 0.16);
+      c.restore();
+    }
+  }
+
+  private slate(c: Ctx, look: Look): void {
+    c.save();
+    c.translate(0, -5.15);
+    const glad = this.crown ? Math.max(0, 1 - this.crown / 30) : 0;
+    c.scale(1 + glad * 0.3, 1 + glad * 0.3);
+    c.fillStyle = '#b98148';
+    box(c, -1.02, -0.92, 2.04, 1.84, 0.2);
     c.fill();
+    c.fillStyle = look.record ? '#ffd36b' : '#3d4f4a';
+    box(c, -0.88, -0.78, 1.76, 1.56, 0.12);
+    c.fill();
+    const ink = look.record ? INK : '#fffaf0';
+    const n = String(look.count);
+    label(c, n, 0, look.below ? -0.16 : 0, n.length > 2 ? 0.8 : 1.05, ink);
+    if (look.below) label(c, look.below, 0, 0.54, 0.33, ink);
+    c.restore();
+  }
+
+  private timer(c: Ctx, look: Look): void {
+    const { r } = TIMER;
+    const { time } = this;
+    c.save();
+    c.translate(TIMER.x, TIMER.y - r);
+    this.shadow(c, 0, r, r * 0.9);
     const hurry = look.left !== null && look.left < 10 && look.left > 0;
-    if (hurry) c.rotate(Math.sin(time * 26) * 0.02);
+    if (this.party) {
+      const calm = Math.max(0.15, 1 - this.bell / 130);
+      c.translate(Math.sin(time * 60) * 0.12 * calm, -this.hop(0) * 0.35);
+      c.rotate(Math.sin(time * 47) * 0.09 * calm);
+      // The bell can be seen as well as heard.
+      c.strokeStyle = INK;
+      c.lineWidth = 0.1;
+      c.lineCap = 'round';
+      for (const s of [-1, 1])
+        for (const q of [1.9, 2.25]) {
+          c.globalAlpha = (0.5 + 0.5 * Math.sin(time * 30 - q * 6)) * calm;
+          c.beginPath();
+          c.arc(
+            0,
+            -0.5,
+            q,
+            s > 0 ? -0.75 : Math.PI + 0.35,
+            s > 0 ? -0.35 : Math.PI + 0.75
+          );
+          c.stroke();
+        }
+      c.globalAlpha = 1;
+    } else if (hurry) c.rotate(Math.sin(time * 26) * 0.03);
     c.save();
     eggPath(c, r);
     c.fillStyle = '#d8402f';
     c.fill();
     c.clip();
     c.fillStyle = 'rgba(255, 255, 255, 0.2)';
-    oval(c, -0.75, -1.25, 0.42, 0.75, 0.5);
+    oval(c, -r * 0.43, -r * 0.7, r * 0.24, r * 0.43, 0.5);
     c.fill();
     c.fillStyle = '#b22c22';
-    c.fillRect(-r, 0.42, r * 2, 2);
+    c.fillRect(-r, r * 0.24, r * 2, 2);
     // The dial between the halves; it turns with the time.
     c.fillStyle = '#fffaf0';
-    c.fillRect(-r, 0.4, r * 2, 0.72);
-    if (look.left === null) label(c, look.sign, 0, 0.78, 0.56, INK);
+    c.fillRect(-r, r * 0.23, r * 2, 0.66);
+    if (look.left === null) label(c, look.sign, 0, r * 0.23 + 0.34, 0.5, INK);
     else {
+      const top = r * 0.23;
       for (let s = 0; s <= 100; s += 5) {
         const a = (s - look.left) / 17;
         if (Math.abs(a) > 1.45) continue;
@@ -217,30 +492,65 @@ export class View {
         c.globalAlpha = Math.max(0, Math.cos(a));
         c.fillRect(
           x - 0.025,
-          0.42,
+          top,
           0.05 * Math.cos(a) + 0.01,
-          s % 10 ? 0.12 : 0.2
+          s % 10 ? 0.11 : 0.18
         );
         if (s % 10 === 0) {
           c.save();
-          c.translate(x, 0.86);
+          c.translate(x, top + 0.42);
           c.scale(Math.max(0.1, Math.cos(a)), 1);
-          label(c, String(s), 0, 0, 0.36, INK);
+          label(c, String(s), 0, 0, 0.35, INK);
           c.restore();
         }
       }
       c.globalAlpha = 1;
       c.fillStyle = '#ffd36b';
-      poly(c, -0.14, 0.2, 0.14, 0.2, 0, 0.46);
+      poly(c, -0.13, top - 0.18, 0.13, top - 0.18, 0, top + 0.06);
       c.fill();
     }
     c.restore();
-    const face: Face =
-      this.mood.until > time ? this.mood.face : hurry ? 'staunt' : 'froh';
+    const face: Face = this.party
+      ? 'jubelt'
+      : this.mood.until > time
+        ? this.mood.face
+        : hurry
+          ? 'staunt'
+          : 'froh';
     c.save();
-    c.translate(0, -0.42);
-    c.scale(0.95, 0.95);
-    faceOf(c, 1.35, face, time);
+    c.translate(0, -r * 0.26);
+    faceOf(c, r * 0.76, face, time);
+    c.restore();
+    if (this.crown) {
+      const drop = Math.max(0, 1 - this.crown / 18);
+      c.translate(0, -r * 1.16 - drop * drop * 3);
+      c.fillStyle = '#ffd36b';
+      c.strokeStyle = '#d59413';
+      c.lineWidth = 0.06;
+      c.lineJoin = 'round';
+      poly(
+        c,
+        -0.6,
+        0.12,
+        -0.72,
+        -0.62,
+        -0.32,
+        -0.24,
+        0,
+        -0.8,
+        0.32,
+        -0.24,
+        0.72,
+        -0.62,
+        0.6,
+        0.12
+      );
+      c.fill();
+      c.stroke();
+      c.fillStyle = '#d8402f';
+      circle(c, 0, -0.12, 0.11);
+      c.fill();
+    }
     c.restore();
   }
 
@@ -263,13 +573,13 @@ export class View {
         c.strokeRect(x, y, s, s);
       }
     c.fillStyle = down(c, table, h, '#e4b479', '#c98e4f');
-    c.fillRect(0, table - u * 0.2, w, h);
+    c.fillRect(0, table, w, h);
     c.fillStyle = 'rgba(255, 255, 255, 0.35)';
-    c.fillRect(0, table - u * 0.2, w, 4);
+    c.fillRect(0, table, w, 4);
     c.strokeStyle = 'rgba(120, 70, 30, 0.2)';
     c.lineWidth = 2;
     for (let i = 0; i < 9; i++) {
-      const y = table + (i + 0.4) * u * 0.8;
+      const y = table + (i + 0.6) * u * 0.8;
       c.beginPath();
       c.moveTo(0, y);
       c.bezierCurveTo(
@@ -293,34 +603,22 @@ export function seal(c: Ctx, r: number, rank: number, text: string): void {
     ['#d59413', '#ffd564']
   ][rank - 1]! as [string, string];
   c.fillStyle = '#d8402f';
-  poly(
-    c,
-    -r * 0.62,
-    r * 0.4,
-    -r * 0.8,
-    r * 1.55,
-    -r * 0.4,
-    r * 1.3,
-    -r * 0.1,
-    r * 1.6,
-    0,
-    r * 0.5
-  );
-  c.fill();
-  poly(
-    c,
-    r * 0.62,
-    r * 0.4,
-    r * 0.8,
-    r * 1.55,
-    r * 0.4,
-    r * 1.3,
-    r * 0.1,
-    r * 1.6,
-    0,
-    r * 0.5
-  );
-  c.fill();
+  for (const s of [-1, 1]) {
+    poly(
+      c,
+      s * r * 0.62,
+      r * 0.4,
+      s * r * 0.8,
+      r * 1.55,
+      s * r * 0.4,
+      r * 1.3,
+      s * r * 0.1,
+      r * 1.6,
+      0,
+      r * 0.5
+    );
+    c.fill();
+  }
   c.fillStyle = rim;
   c.beginPath();
   for (let i = 0; i < 36; i++) {

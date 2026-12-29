@@ -4,6 +4,8 @@ import { numpad } from '../../core/numpad.ts';
 import { missedList } from '../../core/parts.ts';
 import type { Trainer } from '../../core/tasks.ts';
 import { el, fit, loop, offer } from '../../core/ui.ts';
+import { animal, bigEgg } from './animals.ts';
+import { friendsOf, KINDS, missing, nameOf, TEN } from './brood.ts';
 import { Exam, SECONDS, Sprint } from './quiz.ts';
 import { type Look, seal, View } from './view.ts';
 import './style.css';
@@ -26,12 +28,28 @@ const SONG: Song = {
   voice: 'triangle',
   beat: 'clock'
 };
+/** For the last stretch: the same tune, quicker and a tone higher. */
+const FAST: Song = {
+  ...SONG,
+  bpm: 152,
+  chords: SONG.chords.map(c => c.map(n => n + 2)),
+  tune: SONG.tune.map(n => (n === null ? null : n + 2))
+};
+const STRETCH = 20;
+/** Seconds everybody dances before the result is shown. */
+const PARTY = 3.6;
 
 interface Progress {
   best: number;
   /** Best seal for each table, 1 to 3. */
   seals: Record<string, number>;
+  /** All chicks so far; every tenth brings a friend. */
+  chicks: number;
 }
+const count = (v: unknown, most: number): number =>
+  typeof v === 'number' && Number.isFinite(v) && v > 0
+    ? Math.min(most, Math.floor(v))
+    : 0;
 export const readProgress = (d: Record<string, unknown>): Progress => {
   const seals: Record<string, number> = {};
   const from =
@@ -43,31 +61,57 @@ export const readProgress = (d: Record<string, unknown>): Progress => {
     if (s === 1 || s === 2 || s === 3) seals[r] = s;
   }
   return {
-    best:
-      typeof d.best === 'number' && Number.isFinite(d.best) && d.best > 0
-        ? Math.min(999, Math.floor(d.best))
-        : 0,
-    seals
+    best: count(d.best, 999),
+    seals,
+    chicks: count(d.chicks, 999999)
   };
 };
 const RANK = ['', 'Bronze', 'Silber', 'Gold'];
 
-function badge(rank: number, text: string, size: number): HTMLCanvasElement {
+/** A small picture between HTML; `draw` gets 0, 0 in the middle of its foot. */
+function picture(
+  w: number,
+  h: number,
+  name: string,
+  cls: string,
+  draw: (c: CanvasRenderingContext2D) => void
+): HTMLCanvasElement {
   const dpr = Math.min(2, devicePixelRatio || 1);
   const c = el('canvas', {
-    class: 'seal',
+    class: cls,
     role: 'img',
-    'aria-label': `Siegel in ${RANK[rank]}`,
-    width: Math.round(size * dpr),
-    height: Math.round(size * 1.35 * dpr),
-    style: `width:${size}px;height:${size * 1.35}px`
+    'aria-label': name,
+    width: Math.round(w * dpr),
+    height: Math.round(h * dpr),
+    style: `width:${w}px;height:${h}px`
   });
   const x = c.getContext('2d')!;
   x.scale(dpr, dpr);
-  x.translate(size / 2, size / 2);
-  seal(x, size / 2, rank, text);
+  x.translate(w / 2, h);
+  draw(x);
   return c;
 }
+const badge = (rank: number, text: string, size: number): HTMLCanvasElement =>
+  picture(size, size * 1.35, `Siegel in ${RANK[rank]}`, 'seal', x => {
+    x.translate(0, -size * 0.85);
+    seal(x, size / 2, rank, text);
+  });
+/** Friend number `n`, or its egg while nobody knows who is inside. */
+const portrait = (n: number, size: number, cracks = -1): HTMLCanvasElement =>
+  picture(
+    size,
+    size * 1.05,
+    cracks < 0 ? nameOf(n) : 'Ein geheimnisvolles Ei',
+    'portrait',
+    x => {
+      x.translate(0, -size * 0.04);
+      if (cracks < 0) animal(x, size * 0.36, n, 'froh', 1);
+      else {
+        x.translate(0, -size * 0.38);
+        bigEgg(x, size * 0.38, n, cracks);
+      }
+    }
+  );
 
 function mount(root: HTMLElement, app: App): () => void {
   const { audio, store } = app;
@@ -79,9 +123,14 @@ function mount(root: HTMLElement, app: App): () => void {
   const view = new View();
   let trainer: Trainer = app.trainer();
   let quiz: Sprint | Exam | null = null;
-  let state: 'title' | 'ready' | 'play' | 'pause' | 'end' = 'title';
+  let state: 'title' | 'ready' | 'play' | 'pause' | 'party' | 'end' = 'title';
   /** Seconds before the clock starts. */
   let ready = 0;
+  /** Seconds the party goes on. */
+  let party = 0;
+  /** The record and the chicks before this round. */
+  let old = 0;
+  let before = 0;
 
   const canvas = el('canvas', { 'aria-hidden': 'true' });
   const ctx = canvas.getContext('2d', { alpha: false })!;
@@ -120,19 +169,33 @@ function mount(root: HTMLElement, app: App): () => void {
   const panel = el('div', { class: 'panelwrap' });
   root.append(canvas, card, hud, panel);
 
+  view.heard = who => {
+    if (who === 'chick') audio.pop();
+    else {
+      audio.whoosh();
+      audio.fanfare();
+    }
+  };
+
   function look(): Look {
     if (quiz instanceof Exam)
       return {
         left: null,
         sign: `${quiz.row}er-Reihe`,
-        eggs: quiz.solved,
-        slots: quiz.total
+        count: quiz.solved,
+        below: `von ${quiz.total}`,
+        record: false
       };
+    const right = quiz?.right ?? 0;
+    const record = old > 0 && right > old;
     return {
-      left: quiz ? quiz.left : SECONDS,
+      // While counting down, the timer is wound up.
+      left:
+        state === 'ready' ? SECONDS * (1 - ready / 3) : (quiz?.left ?? SECONDS),
       sign: '',
-      eggs: quiz ? quiz.right : 0,
-      slots: 10
+      count: right,
+      below: record ? 'Rekord!' : old ? `Rekord ${old}` : '',
+      record
     };
   }
   function show(): void {
@@ -148,18 +211,36 @@ function mount(root: HTMLElement, app: App): () => void {
     pad.clear();
   }
   function hudNow(): void {
-    clock.textContent =
-      quiz instanceof Exam
-        ? `${quiz.solved} von ${quiz.total}`
-        : `${Math.ceil(quiz?.left ?? SECONDS)} Sekunden`;
+    // In an exam there is no clock, and the slate counts.
+    clock.style.visibility = quiz instanceof Exam ? 'hidden' : '';
+    if (quiz instanceof Sprint)
+      clock.textContent = `${Math.ceil(quiz.left)} Sekunden`;
   }
 
+  /** All twelve: who has hatched already, and the eggs of the others. */
+  function album(): HTMLElement {
+    const n = friendsOf(progress.chicks);
+    // Those with a hat take the place of those without.
+    const at = (i: number): number =>
+      i + Math.max(0, Math.floor((n - 1 - i) / KINDS.length)) * KINDS.length;
+    return el(
+      'div',
+      { class: 'album' },
+      ...KINDS.map((_, i) =>
+        i < n
+          ? portrait(at(i), 44)
+          : portrait(i, 44, i === n ? progress.chicks % TEN : 0)
+      )
+    );
+  }
   function title(): void {
     state = 'title';
     quiz = null;
-    view.clear();
+    old = progress.best;
+    view.begin(progress.chicks);
     hud.hidden = true;
     card.hidden = true;
+    panel.classList.remove('low');
     measure();
     audio.play(SONG);
     audio.hush(false);
@@ -173,12 +254,17 @@ function mount(root: HTMLElement, app: App): () => void {
         'section',
         { class: 'panel' },
         el('h1', {}, 'Eieruhr'),
-        el('p', {}, 'Wie viele Aufgaben schaffst du, bis es klingelt?'),
+        el(
+          'p',
+          {},
+          'Jedes Ergebnis ein Küken. Und wer schlüpft aus dem bunten Ei?'
+        ),
         go,
         progress.best
           ? el('p', { class: 'help' }, `Dein Rekord: ${progress.best} Aufgaben`)
           : null,
-        el('h3', {}, 'Oder ganz ohne Uhr: ein Siegel für jede Reihe'),
+        album(),
+        el('h3', {}, 'Ohne Uhr: Siegel sammeln'),
         el(
           'div',
           { class: 'tables' },
@@ -208,11 +294,14 @@ function mount(root: HTMLElement, app: App): () => void {
 
   function start(): void {
     audio.unlock();
-    view.clear();
+    old = progress.best;
+    before = progress.chicks;
+    view.begin(before);
     panel.replaceChildren();
+    panel.classList.remove('low');
     hud.hidden = false;
     card.hidden = false;
-    measure();
+    measure(true);
     hudNow();
     (document.activeElement as HTMLElement | null)?.blur();
   }
@@ -223,7 +312,8 @@ function mount(root: HTMLElement, app: App): () => void {
     ready = 3;
     audio.play(null);
     start();
-    text.textContent = 'Gleich los!';
+    text.textContent = '3';
+    audio.tick();
     ask.classList.remove('learn');
     pad.display.hidden = true;
     pad.root.classList.add('off');
@@ -232,7 +322,9 @@ function mount(root: HTMLElement, app: App): () => void {
     trainer = app.trainer();
     quiz = new Exam(row, store.now.upTo, trainer);
     state = 'play';
+    audio.play(SONG);
     start();
+    view.dance(SONG.bpm);
     show();
   }
 
@@ -241,27 +333,32 @@ function mount(root: HTMLElement, app: App): () => void {
     const ok = quiz.answer(v);
     if (ok === null) return;
     if (ok) {
-      audio.right(Math.min(7, quiz.right % 8));
-      const l = look();
-      view.lay(l.eggs, l.slots);
+      // The notes climb until the big egg opens.
+      audio.right(Math.min(7, progress.chicks % TEN));
+      save(p => void p.chicks++);
+      view.lay();
+      if (quiz instanceof Sprint && old && quiz.right === old + 1) {
+        view.crowned();
+        audio.clink();
+      }
     } else {
       audio.wrong();
       view.feel('taumelt', 1.6);
     }
-    if (quiz.done) end();
+    if (quiz.done) celebrate();
     else show();
     hudNow();
   }
 
   function pause(): void {
     if (state !== 'play' && state !== 'ready') return;
-    const before = state;
+    const was = state;
     state = 'pause';
     audio.hush(true);
     // Nobody shall think on while the clock stands still.
     card.hidden = true;
     const resume = (): void => {
-      state = before;
+      state = was;
       audio.hush(false);
       card.hidden = false;
       panel.replaceChildren();
@@ -289,12 +386,34 @@ function mount(root: HTMLElement, app: App): () => void {
   }
   let onResume = (): void => {};
 
+  /** The bell rings and everybody dances. */
+  function celebrate(): void {
+    state = 'party';
+    party = 0;
+    hud.hidden = true;
+    card.hidden = true;
+    view.ring();
+    measure(true);
+  }
+  /** Who hatched in this round and how far the next egg is. */
+  function hatched(): HTMLElement {
+    const from = friendsOf(before);
+    const to = friendsOf(progress.chicks);
+    const n = missing(progress.chicks);
+    return el(
+      'div',
+      { class: 'hatched' },
+      ...Array.from({ length: Math.min(3, to - from) }, (_, i) =>
+        portrait(to - Math.min(3, to - from) + i, 58)
+      ),
+      portrait(to, 58, progress.chicks % TEN),
+      el('p', {}, `Noch ${n} Küken bis zum nächsten!`)
+    );
+  }
+
   function end(): void {
     if (!quiz) return;
     state = 'end';
-    hud.hidden = true;
-    card.hidden = true;
-    measure();
     const q = quiz;
     const parts: (Node | null)[] = [];
     if (q instanceof Exam) {
@@ -325,14 +444,11 @@ function mount(root: HTMLElement, app: App): () => void {
         )
       );
     } else {
-      const old = progress.best;
       const record = q.right > old;
       if (record) save(p => (p.best = Math.max(p.best, q.right)));
-      view.ring();
-      audio.clink();
       if (record) audio.fanfare();
       parts.push(
-        el('h2', {}, record && old ? 'Neuer Rekord!' : 'Ring, ring!'),
+        el('h2', {}, record && old ? 'Neuer Rekord!' : 'Es hat geklingelt!'),
         el('p', { class: 'result' }, String(q.right)),
         el(
           'p',
@@ -362,11 +478,14 @@ function mount(root: HTMLElement, app: App): () => void {
         'section',
         { class: 'panel' },
         ...parts,
+        hatched(),
         missedList(trainer),
         again,
         other
       )
     );
+    panel.classList.add('low');
+    measure(true);
     offer(again);
   }
 
@@ -374,12 +493,19 @@ function mount(root: HTMLElement, app: App): () => void {
     if (e.code === 'Escape') {
       if (state === 'play' || state === 'ready') pause();
       else if (state === 'pause') onResume();
+      else if (state === 'party') end();
       else if (state === 'end') title();
       else app.exit();
       return;
     }
+    if (e.code === 'Enter' || e.code === 'Space') skip();
     if (state === 'play' && quiz && !quiz.look) pad.key(e);
   };
+  /** Ends the party early, but not with what was still being typed. */
+  const skip = (): void => {
+    if (state === 'party' && party > 1.5) end();
+  };
+  canvas.addEventListener('pointerdown', skip);
   document.addEventListener('keydown', keydown);
   const hidden = (): void => {
     if (document.hidden) pause();
@@ -391,16 +517,28 @@ function mount(root: HTMLElement, app: App): () => void {
   let wide = 1;
   let high = 1;
   /** Finds out how much of the picture the card leaves. */
-  function measure(): void {
-    const top = 58;
+  function measure(glide = false): void {
+    const top = hud.hidden ? 0 : 58;
     const side = wide > high;
-    const c = card.hidden ? null : card.getBoundingClientRect();
-    view.size(wide, high, {
-      x: 0,
-      y: top,
-      w: c && side ? c.left - root.getBoundingClientRect().left : wide,
-      h: (c && !side ? c.top - root.getBoundingClientRect().top : high) - top
-    });
+    const over = !card.hidden
+      ? card
+      : state === 'end'
+        ? panel.firstElementChild
+        : null;
+    const c = over?.getBoundingClientRect();
+    const all = root.getBoundingClientRect();
+    view.size(
+      wide,
+      high,
+      {
+        x: 0,
+        y: top,
+        // At least a bit, should the result fill the whole screen.
+        w: Math.max(120, c && side ? c.left - all.left : wide),
+        h: Math.max(120, (c && !side ? c.top - all.top : high) - top)
+      },
+      glide
+    );
   }
   const unfit = fit(canvas, (w, h, d) => {
     dpr = d;
@@ -412,35 +550,55 @@ function mount(root: HTMLElement, app: App): () => void {
   let second = 0;
   const stop = loop(
     () => {
+      if (state !== 'pause') view.step();
       if (state === 'ready') {
-        const before = Math.ceil(ready);
+        const last = Math.ceil(ready);
         ready -= 1 / 60;
-        if (Math.ceil(ready) !== before) audio.tick();
+        if (Math.ceil(ready) !== last) {
+          audio.tick();
+          text.textContent = String(Math.ceil(ready));
+        }
         if (ready <= 0) {
           state = 'play';
           audio.play(SONG);
+          view.dance(SONG.bpm);
           show();
         }
+        return;
+      }
+      if (state === 'party') {
+        const last = Math.floor(party * 5);
+        party += 1 / 60;
+        if (
+          quiz instanceof Sprint &&
+          party < 1.6 &&
+          last !== Math.floor(party * 5)
+        )
+          audio.clink();
+        if (party >= PARTY) end();
         return;
       }
       if (state !== 'play' || !quiz) return;
       const waited = quiz.look > 0;
       quiz.step(1 / 60);
       if (quiz.done) {
-        end();
+        audio.clink();
+        celebrate();
         return;
       }
       if (waited && !quiz.look) show();
       hudNow();
       if (quiz instanceof Sprint) {
+        if (quiz.left <= STRETCH) {
+          audio.play(FAST);
+          view.dance(FAST.bpm);
+        }
         const s = Math.ceil(quiz.left);
         if (s !== second && s <= 10 && !quiz.look) audio.tick();
         second = s;
       }
     },
-    () => {
-      if (state !== 'pause') view.draw(ctx, look(), dpr);
-    }
+    () => view.draw(ctx, look(), dpr)
   );
   title();
   if (import.meta.env.DEV)
@@ -461,13 +619,14 @@ const eieruhr: Game = {
   order: 50,
   title: 'Eieruhr',
   about:
-    'Tippe in 100 Sekunden so viele Ergebnisse, wie du schaffst, oder hol dir Siegel für ganze Reihen.',
+    'Jedes richtige Ergebnis ist ein Küken. Wie viele schlüpfen, bis es klingelt, und wer sitzt im bunten Ei?',
   cover(c, w, h) {
     const view = new View();
     view.size(w, h, { x: 0, y: 0, w, h });
+    view.begin(7);
     view.draw(
       c,
-      { left: 63, sign: '', eggs: 7, slots: 10 },
+      { left: 63, sign: '', count: 27, below: '', record: false },
       c.getTransform().a
     );
   },
