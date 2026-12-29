@@ -272,11 +272,11 @@ pub fn navigate(
         if let Some(value) = value {
             *value = (*value as i32 + turn).clamp(0, 10) as u8;
             beep.write(Beep("pick"));
-            save.store_settings();
+            save.store();
         } else if chosen == Entry::Language {
             save.german = !save.german;
             beep.write(Beep("pick"));
-            save.store_settings();
+            save.store();
         }
         return;
     }
@@ -340,11 +340,11 @@ pub fn navigate(
                 &mut save.sound
             };
             *value = if *value >= 10 { 0 } else { *value + 1 };
-            save.store_settings();
+            save.store();
         }
         Entry::Language => {
             save.german = !save.german;
-            save.store_settings();
+            save.store();
         }
         Entry::Quit => {
             exit.write(AppExit::Success);
