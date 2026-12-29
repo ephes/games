@@ -12,7 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Overview page with the choice of tables, five games and a tablecloth that
   shows which facts are known.
 - **Rolle, Kloß!**, an endless runner on a dinner table. The dumpling grows with
-  every right answer; the third one makes it a giant that clears the table.
+  every right answer; the third one makes it a giant that hunts golden pots.
+  Every table has its own twist: pudding and cakes, rolling apples, a bridge of
+  biscuits over cocoa, and a midnight on which everything is light.
 - **Naschgarten**, a garden whose beds are multiplications. They grow with right
   clouds instead of time. There are two tasks to choose from when sowing and
   pulling, golden beds after rain, and a meadow where friends have wishes.
