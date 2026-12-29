@@ -233,7 +233,24 @@ function hat(c: Ctx, i: number, r: number): void {
   c.restore();
 }
 
-/** Friend `i`; a golden one was caught in the air. */
+/** A star with a dark rim, the badge of the golden ones. */
+function badge(c: Ctx, x: number, y: number, r: number): void {
+  c.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const q = i % 2 ? r * 0.5 : r;
+    const a = (i * TAU) / 10 - TAU / 4;
+    c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q);
+  }
+  c.closePath();
+  c.lineJoin = 'round';
+  c.lineWidth = r * 0.5;
+  c.strokeStyle = '#3a1f3d';
+  c.stroke();
+  c.fillStyle = '#ffd31f';
+  c.fill();
+}
+
+/** Friend `i`; a golden one shines and wears a star. */
 export function friend(
   c: Ctx,
   i: number,
@@ -244,11 +261,14 @@ export function friend(
 ): void {
   const glaze = GLAZE[i % GLAZE.length]!;
   if (gold) {
-    c.fillStyle = '#ffb700';
-    puffs(c, r, 0.26, r * 0.03);
+    c.fillStyle = '#fffbe0';
+    puffs(c, r, 0.4, r * 0.03);
+    c.fillStyle = '#ffd31f';
+    puffs(c, r, 0.28, r * 0.03);
   }
   popcorn(c, r, face, time + i, 0, glaze);
   hat(c, i, r);
+  if (gold) badge(c, r * 0.95, r * 0.8, r * 0.62);
 }
 
 /** The outline of a friend with its hat, on a square of `side`. */

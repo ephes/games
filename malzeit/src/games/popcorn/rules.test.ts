@@ -79,24 +79,34 @@ describe('Popcorn', () => {
 
   it('never touches the ground if every answer comes in the air', () => {
     const { climb } = start(2);
-    const events = play(climb, { wait: 1 });
-    expect(events.filter(e => e.is === 'bounce')).toHaveLength(0);
-    expect(events.filter(e => e.is === 'right' && e.friend === 2)).toHaveLength(
-      FLOORS
+    const events = play(climb, { wait: 3 });
+    const after = events.slice(events.findIndex(e => e.is === 'right'));
+    expect(after.filter(e => e.is === 'bounce')).toHaveLength(0);
+    // The first one is answered in the pot.
+    expect(after.filter(e => e.is === 'right' && e.air)).toHaveLength(
+      FLOORS - 1
     );
-    expect(climb.chain).toBe(FLOORS);
+    expect(climb.chain).toBe(FLOORS - 1);
   });
 
-  it('gives more than two seconds in the air and any time on the ground', () => {
+  it('floats as long as a child needs, then gives any time on the ground', () => {
     const { climb, facts } = start(7);
-    climb.pick(column(climb, true));
+    climb.step();
     play(climb, { until: () => climb.floor === 1 });
-    let secs = 0;
-    while (climb.air) {
-      climb.step();
-      secs += 1 / 60;
+    const known = climb.task.key;
+    for (const [box, least] of [
+      [0, 8],
+      [4, 4.6]
+    ] as const) {
+      facts[known] = { box, right: 0, wrong: 0 };
+      const { climb: c } = start(7, 1);
+      Object.assign(c, { task: climb.task });
+      Object.assign(c, { teacher: Reflect.get(climb, 'teacher') });
+      let secs = 0;
+      for (; c.air; secs += 1 / 60) c.step();
+      expect(secs).toBeGreaterThan(least);
+      expect(secs).toBeLessThan(least + 2);
     }
-    expect(secs).toBeGreaterThan(2);
     const before = structuredClone(facts);
     for (let n = 0; n < 60 * 30; n++) climb.step();
     expect(climb.floor).toBe(1);
@@ -106,7 +116,7 @@ describe('Popcorn', () => {
   });
 
   it('hits the plate chosen last at any moment', () => {
-    for (let wait = 0.36; wait < 4; wait += 0.07) {
+    for (let wait = 0.36; wait < 11; wait += 0.13) {
       const { climb } = start(4, 2);
       for (let t = 0; t < wait; t += 1 / 60) climb.step();
       climb.pick(column(climb, false));
@@ -135,11 +145,42 @@ describe('Popcorn', () => {
     expect(all.reduce((n, f) => n + f.right, 0)).toBe(0);
   });
 
-  it('saves the friend of one mistake with a full jar', () => {
-    const { climb } = start(3, 2, { crew: [0], jar: JAR });
-    play(climb, { wrongFirst: true, until: () => climb.floor === 4 });
-    expect(climb.crew).toEqual([0, 2]);
-    expect(climb.jar).toBe(0);
+  it('uses a full jar to fetch a friend, or else to turn one golden', () => {
+    const friends = Array(FLOORS).fill(1);
+    friends[3] = 0;
+    const jarOf = (crew: number[]): [Climb, Event[]] => {
+      const { climb } = start(3, 6, { crew, jar: JAR - 1, friends });
+      return [climb, play(climb, { until: () => climb.floor === 7 })];
+    };
+    // Friend 3 is missing in the album, 1 only on this way.
+    const [some, back] = jarOf([0, 2, 4, 5]);
+    expect(back).toContainEqual({ is: 'jar', friend: 3, does: 'fetch' });
+    expect(some.crew).toEqual([0, 2, 4, 5, 6, 3]);
+    expect(some.behind).toEqual([1]);
+    expect(some.friends[3]).toBe(1);
+    expect(some.jar).toBe(0);
+    const [all, gold] = jarOf([0, 1, 2, 3, 4, 5]);
+    expect(gold).toContainEqual({ is: 'jar', friend: 0, does: 'gild' });
+    expect(all.friends[0]).toBe(2);
+  });
+
+  it('gives most caramel to those who steer', () => {
+    for (const floor of FLIGHTS) {
+      const got = (steer: boolean): number => {
+        const crew = Array.from({ length: floor - 1 }, (_, i) => i);
+        const { climb } = start(5, floor - 1, { crew, jar: 0 });
+        play(climb, { until: () => climb.flying });
+        let n = 0;
+        for (; climb.flying; climb.step()) {
+          if (steer)
+            climb.aim = climb.candy.find(s => !s.gone && s.y > climb.y)?.x ?? 5;
+          n += climb.events.splice(0).filter(e => e.is === 'sweet').length;
+        }
+        return n;
+      };
+      expect(got(false), `to ${floor}`).toBeLessThan(JAR);
+      expect(got(true), `to ${floor}`).toBeGreaterThan(got(false) * 2);
+    }
   });
 
   it('catches more caramel with more friends', () => {
@@ -165,12 +206,20 @@ describe('Popcorn', () => {
       floor: 7,
       moons: 2,
       best: 0,
+      from: 0,
       crew: [],
-      jar: 0
+      jar: 0,
+      steered: false
     });
     expect(old.friends).toEqual(Array(FLOORS).fill(0));
     expect(
-      readProgress({ floor: 3, crew: [1, 1, 'x', 9], friends: 'x', jar: 1e6 })
-    ).toMatchObject({ crew: [1], jar: JAR });
+      readProgress({
+        floor: 3,
+        from: 9,
+        crew: [1, 1, 'x', 9],
+        friends: 'x',
+        jar: 1e6
+      })
+    ).toMatchObject({ from: 3, crew: [1], jar: JAR - 1 });
   });
 });

@@ -41,15 +41,18 @@ interface Progress {
   moons: number;
   /** Fewest mistakes on a whole way, or -1. */
   best: number;
-  /** Mistakes on the way that is not finished yet. */
+  /** Where the way that is not finished yet began, and the mistakes on it. */
+  from: number;
   mistakes: number;
   /** The floors whose friends are along on this way, and the caramel. */
   crew: number[];
   jar: number;
-  /** For every floor: 1 once its friend came along, 2 if caught in the air. */
+  /** For every floor: 1 once its friend came along, 2 once it is golden. */
   friends: number[];
   /** Most right answers in a row without a landing. */
   chain: number;
+  /** Has steered a caramel flight before. */
+  steered: boolean;
 }
 const count = (v: unknown, max = 1e9): number =>
   typeof v === 'number' && Number.isFinite(v) && v > 0
@@ -63,14 +66,16 @@ export const readProgress = (d: Record<string, unknown>): Progress => {
     floor,
     moons: count(d.moons),
     best: d.best === 0 ? 0 : count(d.best) || -1,
+    from: count(d.from, floor),
     mistakes: count(d.mistakes),
     crew: [...new Set(list(d.crew))].filter(
       (f): f is number =>
         Number.isInteger(f) && Number(f) >= 0 && Number(f) < floor
     ),
-    jar: count(d.jar, JAR),
+    jar: count(d.jar, JAR - 1),
     friends: NAMES.map((_, i) => count(friends[i], 2)),
-    chain: count(d.chain, FLOORS)
+    chain: count(d.chain, FLOORS),
+    steered: d.steered === true
   };
 };
 
@@ -144,7 +149,12 @@ function mount(root: HTMLElement, app: App): () => void {
     question.textContent = text;
     question.className = `question ${text ? 'show' : ''} ${look}`;
   }
-  const askNow = (): void => ask(`${climb.task.a} · ${climb.task.b}`);
+  const askNow = (): void => {
+    ask(`${climb.task.a} · ${climb.task.b}`);
+    // Sideways the note stands beside the task instead of below it.
+    const below = getComputedStyle(note).position === 'absolute' ? 0 : 46;
+    view.top = question.offsetTop + question.offsetHeight + below;
+  };
 
   /** All friends in a picture; empty places show what is still to be found. */
   function book(): HTMLElement {
@@ -174,15 +184,28 @@ function mount(root: HTMLElement, app: App): () => void {
   }
   let unbook = (): void => {};
 
+  /** The lowest floor whose friend was never met, or -1. */
+  const lacking = (): number => progress.friends.indexOf(0);
+  /** Goes straight to the floor of a friend; all others below come along. */
+  function fetchFriend(floor: number): void {
+    save(p => {
+      p.floor = p.from = floor;
+      p.mistakes = 0;
+      p.crew = p.friends.flatMap((f, i) => (f && i < floor ? [i] : []));
+      p.jar = 0;
+    });
+    begin(floor);
+  }
+
   function title(): void {
     state = 'title';
     climb = new Climb(dreamer, progress.floor, Math.random, progress);
-    view.gold = new Set(progress.friends.flatMap((f, i) => (f > 1 ? [i] : [])));
     view.jumpTo(climb);
     hud.hidden = true;
     audio.play(SONG);
     audio.hush(false);
     const { floor, moons, best } = progress;
+    const lack = lacking();
     const go = el(
       'button',
       { type: 'button', class: 'go', onclick: () => begin(floor) },
@@ -206,6 +229,17 @@ function mount(root: HTMLElement, app: App): () => void {
             )
           : null,
         go,
+        moons && lack > 0 && lack !== floor
+          ? el(
+              'button',
+              {
+                type: 'button',
+                class: 'quiet',
+                onclick: () => fetchFriend(lack)
+              },
+              `${NAMES[lack]!} fehlt noch: ab Etage ${lack}`
+            )
+          : null,
         book(),
         floor
           ? el(
@@ -217,12 +251,12 @@ function mount(root: HTMLElement, app: App): () => void {
         el(
           'p',
           { class: 'help touchonly' },
-          'Tippe auf den richtigen Teller. Im Karamellflug lenkst du mit dem Finger.'
+          'Tippe auf den richtigen Teller. Ein volles Karamellglas holt verlorene Freunde oder macht einen golden.'
         ),
         el(
           'p',
           { class: 'help keysonly' },
-          'Pfeil links, hoch und rechts sind die drei Teller. Im Karamellflug lenkst du damit.'
+          'Pfeil links, hoch und rechts sind die drei Teller. Ein volles Karamellglas holt verlorene Freunde oder macht einen golden.'
         ),
         el(
           'button',
@@ -239,7 +273,7 @@ function mount(root: HTMLElement, app: App): () => void {
     trainer = app.trainer();
     if (floor === 0)
       save(p => {
-        p.floor = 0;
+        p.floor = p.from = 0;
         p.mistakes = 0;
         p.crew = [];
         p.jar = 0;
@@ -258,7 +292,7 @@ function mount(root: HTMLElement, app: App): () => void {
   }
   function hudNow(): void {
     where.textContent = String(climb.crew.length);
-    jar.textContent = climb.jar >= JAR ? 'voll' : String(climb.jar);
+    jar.textContent = `${climb.jar}/${JAR}`;
     jar.style.setProperty('--full', `${(climb.jar / JAR) * 100}%`);
   }
 
@@ -297,23 +331,26 @@ function mount(root: HTMLElement, app: App): () => void {
   function end(): void {
     state = 'end';
     party = 0;
-    const mistakes = progress.mistakes;
+    const { mistakes, from } = progress;
     const { crew } = climb;
     save(p => {
       p.moons++;
-      p.best = p.best < 0 ? mistakes : Math.min(p.best, mistakes);
-      p.floor = 0;
+      // Only a way that began in the pot can be the best.
+      if (!from) p.best = p.best < 0 ? mistakes : Math.min(p.best, mistakes);
+      p.floor = p.from = 0;
       p.mistakes = 0;
       p.crew = [];
       p.jar = 0;
     });
-    const missing = progress.friends.filter(f => !f).length;
+    const lack = lacking();
     const again = el(
       'button',
-      { type: 'button', class: 'go', onclick: () => begin(0) },
-      missing
-        ? `Noch mal: ${missing} ${missing === 1 ? 'fehlt' : 'fehlen'}`
-        : 'Noch mal hoch'
+      {
+        type: 'button',
+        class: 'go',
+        onclick: () => (lack > 0 ? fetchFriend(lack) : begin(0))
+      },
+      lack > 0 ? `${NAMES[lack]!} holen` : 'Noch mal hoch'
     );
     panel.replaceChildren(
       el(
@@ -355,11 +392,23 @@ function mount(root: HTMLElement, app: App): () => void {
     offer(again);
   }
 
+  /** Friends and caramel, as the climb has them now. */
+  const keep = (): void =>
+    save(p => {
+      p.crew = [...climb.crew];
+      p.jar = climb.jar;
+      p.friends = p.friends.map((f, i) => Math.max(f, climb.friends[i]!));
+    });
+
   /** What happens on the way to the ears, the eyes and the disk. */
   function react(): void {
     for (const e of climb.events.splice(0)) {
       switch (e.is) {
         case 'bounce':
+          if (view.nudge) {
+            view.nudge = false;
+            say('Gelandet. Denk in Ruhe nach.', 2600);
+          }
           audio.jump();
           break;
         case 'sweet':
@@ -372,9 +421,11 @@ function mount(root: HTMLElement, app: App): () => void {
           say(
             climb.floor === FLOORS
               ? 'Auf zum Mond!'
-              : touch
-                ? 'Karamellflug! Lenke mit dem Finger.'
-                : 'Karamellflug! Lenke mit den Pfeilen.',
+              : !progress.steered
+                ? `Lenke mit ${touch ? 'dem Finger' : 'den Pfeilen'}!`
+                : climb.behind.length
+                  ? `Fang Karamell für ${NAMES[climb.behind[0]!]!}!`
+                  : 'Karamellflug!',
             2600
           );
           break;
@@ -387,36 +438,49 @@ function mount(root: HTMLElement, app: App): () => void {
               : `${e.got} Karamell! ${climb.floor < FLOORS ? zoneOf(climb.floor) : ''}`,
             2200
           );
-          save(p => (p.jar = climb.jar));
+          keep();
+          if (climb.steered) save(p => (p.steered = true));
           break;
+        case 'jar': {
+          const name = NAMES[e.friend]!;
+          keep();
+          audio.pop();
+          audio.fanfare();
+          view.pop(climb.x, climb.y, 30);
+          if (e.does === 'fetch') {
+            view.fetched(e.friend, climb);
+            say(`${name} ist wieder da!`, 2600);
+          } else if (e.does === 'gild') {
+            view.glow(e.friend);
+            say(`Karamell macht ${name} golden!`, 2600);
+          } else say('Glas voll, und alle sind golden!', 2600);
+          break;
+        }
         case 'right': {
           const i = e.floor;
-          const had = progress.friends[i]!;
+          const met = progress.friends[i]! > 0;
           const name = NAMES[i]!;
           hold = view.calm ? 0 : 4;
           audio.bump();
           audio.pop();
           audio.right(Math.max(0, climb.chain - 1));
           audio.whoosh();
-          view.pop(e.plate.x, e.plate.y, e.friend === 2 ? 40 : 24);
+          view.pop(e.plate.x, e.plate.y, e.air ? 40 : 24);
           if (climb.chain > 1)
             view.shout(e.plate.x, e.plate.y, `${climb.chain}×`);
           view.feel('jubelt', 1);
           save(p => {
             p.floor = Math.min(i + 1, FLOORS - 1);
-            p.crew = [...climb.crew];
-            p.friends[i] = Math.max(p.friends[i]!, e.friend);
             p.chain = Math.max(p.chain, climb.chain);
           });
-          if (e.friend === 2) view.gold.add(i);
-          if (!e.friend) say(`${name} wartet hier auf dich.`);
+          keep();
+          // Told once per way, until it was done for the first time.
+          view.nudge = i === 0 && !progress.chain;
+          if (view.nudge) say('Du schwebst! Tippe schon jetzt.', 9000);
+          else if (!e.friend) say(`${name} bleibt hier. Karamell hilft!`, 2600);
           else if (climb.chain > 1) say(`${climb.chain} ohne Landung!`);
-          else if (e.friend > had)
-            say(
-              e.friend > 1
-                ? `Im Flug! ${name} wird golden.`
-                : `${name} ist dabei!`
-            );
+          else if (e.air) say('Im Flug! Dafür gibt es Karamell.');
+          else if (!met) say(`${name} ist dabei!`);
           break;
         }
         case 'wrong':
@@ -424,16 +488,9 @@ function mount(root: HTMLElement, app: App): () => void {
           audio.clink();
           view.feel('taumelt', 1.4);
           ask(`${e.task.a} · ${e.task.b} = ${e.task.result}`, 'learn');
-          say(
-            e.saved
-              ? `Dein Karamell rettet ${NAMES[climb.floor]!}!`
-              : `Spring auf die ${e.task.result}.`,
-            2600
-          );
-          save(p => {
-            p.mistakes++;
-            p.jar = climb.jar;
-          });
+          view.nudge = false;
+          say(`Spring auf die ${e.task.result}.`, 2600);
+          save(p => p.mistakes++);
           break;
         case 'task':
           askNow();
@@ -561,7 +618,11 @@ const popcorn: Game = {
       { next: () => task, answer: () => true },
       11,
       () => 0.37,
-      { crew: [0, 1, 7, 2, 9, 10, 4], jar: 0 }
+      {
+        crew: [0, 1, 7, 2, 9, 10, 4],
+        jar: 0,
+        friends: [1, 1, 1, 0, 1, 0, 0, 2]
+      }
     );
     climb.x = 5;
     climb.y += 0.6;
@@ -569,7 +630,6 @@ const popcorn: Game = {
     view.calm = true;
     view.scale = false;
     view.zoom = 1.35;
-    view.gold.add(7);
     view.size(w, h);
     view.jumpTo(climb, 0.7);
     view.draw(c, climb, c.getTransform().a, true);

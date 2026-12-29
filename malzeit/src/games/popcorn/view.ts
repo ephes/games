@@ -10,7 +10,7 @@ import {
   poly,
   TAU
 } from '../../core/paint.ts';
-import { corn, friend, popcorn } from './friends.ts';
+import { corn, friend, NAMES, popcorn } from './friends.ts';
 import {
   type Climb,
   FLOORS,
@@ -289,8 +289,10 @@ export class View {
   zoom = 1;
   /** Whether the way so far is shown at the side. */
   scale = true;
-  /** The friends that were caught in the air. */
-  gold = new Set<number>();
+  /** Shows that the plates can be tapped already. */
+  nudge = false;
+  /** Lower edge of the task and the note, in pixels; plates appear below it. */
+  top = 0;
 
   size(w: number, h: number): void {
     this.w = w;
@@ -332,6 +334,19 @@ export class View {
   /** Big letters over a plate. */
   shout(x: number, y: number, text: string): void {
     this.shouts.push({ x, y, age: 0, text });
+  }
+
+  /** A friend that comes back from far below. */
+  fetched(id: number, c: Climb): void {
+    this.mates.push({ id, x: id % 2 ? 9 : 1, y: c.y - 8, age: 0 });
+    this.shout(Math.max(3, Math.min(7, c.x)), c.y + 1, `${NAMES[id]!}!`);
+  }
+  /** A friend turns golden. */
+  glow(id: number): void {
+    const m = this.mates.find(m => m.id === id);
+    if (!m) return;
+    m.age = 0;
+    this.pop(m.x, m.y + 0.4, 24);
   }
 
   /** How much is to be seen below the ground of the floor. */
@@ -429,10 +444,14 @@ export class View {
       paint();
       c.restore();
     };
+    const shown = (v: number): number =>
+      Math.max(0, Math.min(1, (y(v) - this.top) / (u * 1.3)));
     if (climb.flying && !this.calm) this.wind(c);
     for (const f of [climb.floor - 1, climb.floor])
       if (f >= 0)
         put(5, groundOf(f), () => {
+          if (f && f < FLOORS && f === climb.floor)
+            c.globalAlpha = shown(groundOf(f) + 1);
           ground(c, f);
           if (f === 0) pot(c, false, this.time);
         });
@@ -452,48 +471,64 @@ export class View {
       const size = 0.4 * (1 + Math.max(0, 0.5 - m.age) * 1.6);
       put(m.x, m.y + 0.42, () => {
         c.rotate(Math.sin(this.time * 6 + i) * 0.12);
-        friend(c, m.id, size, face(i), this.time, this.gold.has(m.id));
+        friend(c, m.id, size, face(i), this.time, climb.friends[m.id]! > 1);
       });
     });
 
-    for (const p of climb.plates) put(p.x, p.y, () => plate(c, p));
+    const hero = (): void => {
+      const look: Face =
+        this.mood.until > this.time
+          ? this.mood.face
+          : climb.flying || climb.vy > 14 || climb.done
+            ? 'jubelt'
+            : climb.vy < -11
+              ? 'staunt'
+              : 'froh';
+      if (climb.chain > 1 && !this.calm)
+        this.trail.slice(1, 16).forEach((t, i) =>
+          put(t.x, t.y + RADIUS, () => {
+            c.globalAlpha = 0.5 * (1 - i / 15);
+            c.fillStyle = i % 2 ? '#ffd36b' : '#ff9d3c';
+            circle(c, 0, 0, RADIUS * (1.25 - i * 0.06));
+            c.fill();
+          })
+        );
+      put(climb.x, climb.y + RADIUS, () => {
+        c.rotate(climb.vx * 0.025);
+        const stretch = Math.max(-1, Math.min(1, climb.vy / 14));
+        if (climb.floor === 0) corn(c, RADIUS * 1.05, look, this.time);
+        else popcorn(c, RADIUS * 1.05, look, this.time, stretch);
+      });
+    };
+    // Below the edge of the plates it is behind them and hides no number.
+    const below = !climb.flying && climb.y < climb.base + PLATE - 0.02;
+    if (below) hero();
+    climb.plates.forEach((p, i) => {
+      const beat = this.nudge ? Math.sin(this.time * 6 - (i % 3) * 1.1) : 0;
+      const up = Math.max(0, beat) * 0.22;
+      put(p.x, p.y + up, () => {
+        // New ones appear below the task and never pass behind it.
+        if (!p.broken) c.globalAlpha = shown(p.y);
+        plate(c, p);
+      });
+    });
     if (climb.floor < FLOORS && !climb.flying) {
       const f = climb.floor;
       const at = this.waiting(climb, f);
-      const lost = climb.missed && !climb.saved && f > 0;
+      const lost = climb.missed && f > 0;
       put(at.x, at.y + Math.sin(this.time * 3) * 0.12, () => {
+        const there = shown(at.y);
+        c.globalAlpha = there;
         c.fillStyle = 'rgba(255, 250, 240, 0.55)';
         circle(c, 0, 0, 0.72);
         c.fill();
         c.rotate(Math.sin(this.time * 9) * (lost ? 0 : 0.1));
-        c.globalAlpha = lost ? 0.5 : 1;
+        c.globalAlpha = there * (lost ? 0.5 : 1);
         corn(c, 0.46, lost ? 'staunt' : 'froh', this.time + 1);
       });
     }
 
-    const look: Face =
-      this.mood.until > this.time
-        ? this.mood.face
-        : climb.flying || climb.vy > 14 || climb.done
-          ? 'jubelt'
-          : climb.vy < -11
-            ? 'staunt'
-            : 'froh';
-    if (climb.chain > 1 && !this.calm)
-      this.trail.slice(1, 16).forEach((t, i) =>
-        put(t.x, t.y + RADIUS, () => {
-          c.globalAlpha = 0.5 * (1 - i / 15);
-          c.fillStyle = i % 2 ? '#ffd36b' : '#ff9d3c';
-          circle(c, 0, 0, RADIUS * (1.25 - i * 0.06));
-          c.fill();
-        })
-      );
-    put(climb.x, climb.y + RADIUS, () => {
-      c.rotate(climb.vx * 0.025);
-      const stretch = Math.max(-1, Math.min(1, climb.vy / 14));
-      if (climb.floor === 0) corn(c, RADIUS * 1.05, look, this.time);
-      else popcorn(c, RADIUS * 1.05, look, this.time, stretch);
-    });
+    if (!below) hero();
     if (climb.floor <= 1) put(5, 0, () => pot(c, true, this.time));
 
     this.rings = this.rings.filter(r => r.age < 0.35);

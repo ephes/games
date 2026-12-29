@@ -3,14 +3,15 @@ import { choices, type Rnd, type Task } from '../../core/tasks.ts';
 /**
  * The rules of "Popcorn". A corn of maize hops in its pot below three plates
  * with answers. The right one bursts and shoots it to the next floor, where it
- * floats above the new plates for a while: who answers now never touches the
- * ground. Who does not lands softly and thinks as long as it takes.
+ * floats above the new plates for as long as a child needs for such a task: who
+ * answers now never touches the ground and gets a caramel for it. Who does not
+ * lands softly and thinks as long as it takes.
  *
  * On every floor a friend is waiting as a corn. The right plate at the first go
  * makes it pop and it flies along from then on; the one in the pot always does.
- * After every few floors comes a caramel flight without any task: the more
- * friends, the wider the swarm and the more it catches. A full jar of caramel
- * saves the friend of one mistake.
+ * After every few floors comes a caramel flight without any task. A full jar of
+ * caramel fetches a friend that was left behind; if all are there, it turns one
+ * of them golden.
  */
 
 export const DT = 1 / 60;
@@ -24,7 +25,8 @@ export const PLATE = 3.6;
 export const FLIGHTS = [5, 10, 15, 20, FLOORS];
 /** How much farther up it is where a flight leads. */
 export const GAP = 44;
-export const JAR = 12;
+/** Caramels that fill the jar. */
+export const JAR = 10;
 
 const GRAVITY = 25;
 const HOP = 6.5;
@@ -69,15 +71,21 @@ export type Event =
       is: 'right';
       plate: Plate;
       floor: number;
-      /** 1 for a friend that comes along, 2 for one caught in the air. */
-      friend: 0 | 1 | 2;
+      /** Whether the friend of the floor comes along. */
+      friend: boolean;
+      /** Answered before it touched the ground. */
+      air: boolean;
     }
-  | { is: 'wrong'; plate: Plate; task: Task; saved: boolean }
+  | { is: 'wrong'; plate: Plate; task: Task }
+  /** A full jar: fetches a friend, turns one golden, or finds nothing to do. */
+  | { is: 'jar'; friend: number; does: 'fetch' | 'gild' | 'nothing' }
   | { is: 'task'; task: Task };
 
 export interface Teacher {
   next(): Task;
   answer(t: Task, value: number): boolean;
+  /** Seconds a child gets to answer in the air. */
+  thinkTime?(t: Task): number;
 }
 
 /** What a climb that goes on brings along. */
@@ -85,36 +93,44 @@ export interface Luggage {
   /** The floors whose friends are with it. */
   crew: number[];
   jar: number;
+  /** The album: 0 never met, 1 met, 2 golden. */
+  friends?: readonly number[];
 }
 
-/** Caramel on the way, a different figure for every flight. */
+/** From side to side, a little longer at the sides than in the middle. */
+const sway = (t: number, times: number): number =>
+  Math.max(-1, Math.min(1, Math.sin(t * times * Math.PI * 2) * 1.35));
+
+/**
+ * Caramel on the way, a different figure for every flight. They all keep to the
+ * sides, so that only those who steer catch much.
+ */
 function figure(n: number, from: number, to: number): Sweet[] {
   const list: Sweet[] = [];
-  const put = (x: number, y: number): void =>
-    void list.push({ x: Math.max(0.9, Math.min(9.1, x)), y, gone: false });
   const long = to - from;
   for (let y = from, i = 0; y < to; y += 1.25, i++) {
     const t = (y - from) / long;
-    const side = i % 2 ? 1 : -1;
-    if (n === 0) put(5 + Math.sin(t * TURN * 1.6) * 3, y);
-    else if (n === 1) {
-      const z = (t * 3) % 2;
-      put(1.8 + 6.4 * (z < 1 ? z : 2 - z), y);
-    } else if (n === 2)
-      put(5 + Math.sin(t * TURN) * 2.4 + side * (1 - Math.abs(t - 0.5)), y);
-    else if (n === 3) put(5 + side * Math.sin(t * TURN * 1.5) * 3.4, y);
-    else put(5 + Math.sin(t * TURN * 2.2) * 3.7 * (1 - t * 0.7), y);
+    let x: number;
+    if (n === 0) x = 5 + sway(t, 1.2) * 3.5;
+    else if (n === 1) x = 5 - sway(t, 1.5) * 3.7;
+    else if (n === 2) x = 5 - sway(t, 1.2) * 3.6 + (i % 2 ? 0.6 : -0.6);
+    else if (n === 3) {
+      // Heaps left and right, with just enough time to change over.
+      if (i % 10 > 5) continue;
+      x = Math.floor(i / 10) % 2 ? 8 : 2;
+      x += i % 2 ? 0.5 : -0.5;
+    } else x = 5 + sway(t, 1.5) * 3.8;
+    list.push({ x: Math.max(0.9, Math.min(9.1, x)), y, gone: false });
   }
   return list;
 }
-const TURN = Math.PI * 2;
 
 export class Climb {
   time = 0;
   x = WIDTH / 2;
   y: number;
   vx = 0;
-  vy = 3.9;
+  vy = 0;
   /** -1 to 1, in a caramel flight. */
   steer = 0;
   /** Flies to this column instead, if set. */
@@ -124,22 +140,27 @@ export class Climb {
   plates: Plate[] = [];
   /** Has not touched the ground since the last right answer. */
   air = true;
+  /** Floats above the plates and waits for an answer. */
+  floats = false;
   /** In a caramel flight. */
   flying = false;
   /** Right answers in a row without touching the ground. */
   chain = 0;
   /** The current task was answered wrongly before. */
   missed = false;
-  /** ... but the caramel saves the friend. */
-  saved = false;
   mistakes = 0;
   crew: number[];
   jar: number;
+  /** What the album says about every friend, kept up to date. */
+  friends: number[];
   candy: Sweet[] = [];
   done = false;
+  /** Has been steered in this caramel flight. */
+  steered = false;
   events: Event[] = [];
   /** The plate it is jumping for. */
   picked: Plate | null = null;
+  private sinks = false;
   private seen = 0;
   private steps = 0;
   private got = 0;
@@ -150,14 +171,17 @@ export class Climb {
     teacher: Teacher,
     floor = 0,
     rnd: Rnd = Math.random,
-    { crew, jar }: Luggage = { crew: [], jar: 0 }
+    { crew, jar, friends = [] }: Luggage = { crew: [], jar: 0 }
   ) {
     this.teacher = teacher;
     this.rnd = rnd;
     this.floor = Math.min(floor, FLOORS - 1);
     this.crew = crew.filter(f => f < this.floor);
     this.jar = jar;
-    this.y = this.base + PLATE + FLOAT;
+    this.friends = Array.from({ length: FLOORS }, (_, i) => friends[i] ?? 0);
+    this.air = this.floor > 0;
+    this.y = this.base + (this.air ? PLATE + FLOAT : 0);
+    if (!this.air) this.vy = HOP;
     this.task = this.ask();
   }
 
@@ -166,7 +190,13 @@ export class Climb {
   }
   /** How far it reaches for caramel; every friend helps. */
   get reach(): number {
-    return 1.3 + this.crew.length * 0.08;
+    return 0.95 + this.crew.length * 0.045;
+  }
+  /** The friends that were left behind on the way so far. */
+  get behind(): number[] {
+    return Array.from({ length: this.floor }, (_, i) => i).filter(
+      i => !this.crew.includes(i)
+    );
   }
 
   private ask(): Task {
@@ -196,6 +226,8 @@ export class Climb {
     );
     if (!p) return false;
     this.picked = p;
+    this.floats = false;
+    this.sinks = false;
     this.kick(p);
     return true;
   }
@@ -231,6 +263,9 @@ export class Climb {
 
   private fly(): void {
     let wish = this.steer;
+    if (wish || this.aim !== null) this.steered = true;
+    // Left alone, it stays in the middle.
+    else if (!this.steered) wish = (WIDTH / 2 - this.x) * 0.3;
     if (this.aim !== null)
       wish = Math.max(-1, Math.min(1, (this.aim - this.x) * 1.8));
     this.vx += (wish * STEER - this.vx) * 0.22;
@@ -245,8 +280,8 @@ export class Climb {
       ) {
         s.gone = true;
         this.got++;
-        this.jar = Math.min(JAR, this.jar + 1);
         this.events.push({ is: 'sweet' });
+        this.fill();
       }
     if (this.y < this.base - 4) return;
     this.flying = false;
@@ -256,7 +291,52 @@ export class Climb {
     if (this.floor < FLOORS) this.task = this.ask();
   }
 
+  /** One more caramel; a full jar is used at once. */
+  private fill(): void {
+    if (++this.jar < JAR) return;
+    this.jar = 0;
+    // Those the album does not know yet come first.
+    const back = this.behind.sort(
+      (a, b) => this.friends[a]! - this.friends[b]! || a - b
+    )[0];
+    if (back !== undefined) {
+      this.join(back);
+      this.events.push({ is: 'jar', friend: back, does: 'fetch' });
+      return;
+    }
+    const plain = this.crew.find(f => this.friends[f]! < 2);
+    if (plain !== undefined) this.friends[plain] = 2;
+    this.events.push({
+      is: 'jar',
+      friend: plain ?? 0,
+      does: plain === undefined ? 'nothing' : 'gild'
+    });
+  }
+  private join(friend: number): void {
+    this.crew.push(friend);
+    this.friends[friend] ||= 1;
+  }
+
+  /** Above the plates, until the time to think is over. */
+  private hover(): void {
+    const time = this.teacher.thinkTime?.(this.task) ?? 3;
+    const rest = this.seen < time;
+    // Then it sinks through the gap where no friend is waiting.
+    const x = rest ? WIDTH / 2 : this.floor % 2 ? 3.38 : 6.62;
+    this.vx += ((x - this.x) * 4 - this.vx) * 0.15;
+    this.x += this.vx * DT;
+    const top = this.base + PLATE + FLOAT + Math.sin(this.time * 3.2) * 0.16;
+    this.vy = (top - this.y) * 5;
+    this.y += this.vy * DT;
+    if (!rest && Math.abs(x - this.x) < 0.25) {
+      this.floats = false;
+      this.sinks = true;
+      this.vy = 0;
+    }
+  }
+
   private hop(): void {
+    if (this.floats) return this.hover();
     const before = this.y;
     const p = this.picked;
     if (p) {
@@ -264,16 +344,19 @@ export class Climb {
       if (this.vy <= 0 && this.y < p.y) this.kick(p);
       const v = (p.x - this.x) / Math.max(DT, this.left(p));
       this.vx = Math.max(-24, Math.min(24, v));
-    } else this.vx += ((WIDTH / 2 - this.x) * 3 - this.vx) * 0.12;
+    } else if (this.sinks) this.vx = 0;
+    else this.vx += ((WIDTH / 2 - this.x) * 3 - this.vx) * 0.12;
     this.x += this.vx * DT;
-    const floats =
-      this.air && !p && Math.abs(this.vy) < 4 && this.y > this.base + PLATE;
     this.vy = Math.max(
-      -19,
-      this.vy - GRAVITY * (floats && !this.done ? 0.28 : 1) * DT
+      this.sinks ? -7 : -19,
+      this.vy - GRAVITY * (this.sinks ? 0.4 : 1) * DT
     );
     this.y += this.vy * DT;
     if (this.vy > 0) return;
+    if (this.air && !p && !this.sinks && !this.done && this.floor < FLOORS) {
+      this.floats = this.y > this.base + PLATE;
+      if (this.floats) return;
+    }
     if (p && before >= p.y && this.y <= p.y && Math.abs(p.x - this.x) < PLATE_W)
       this.choose(p);
     else if (this.y <= this.base) this.land();
@@ -283,6 +366,7 @@ export class Climb {
     this.y = this.base;
     this.vy = HOP;
     this.air = false;
+    this.sinks = false;
     if (this.floor >= FLOORS) {
       if (!this.done) this.events.push({ is: 'moon' });
       this.done = true;
@@ -301,10 +385,6 @@ export class Climb {
       ? p.value === this.task.result
       : this.teacher.answer(this.task, p.value);
     if (!ok) {
-      if (!this.missed && this.jar >= JAR) {
-        this.jar = 0;
-        this.saved = true;
-      }
       this.mistakes++;
       this.missed = true;
       this.air = false;
@@ -313,20 +393,20 @@ export class Climb {
       this.events.push({
         is: 'wrong',
         plate: p,
-        task: this.task,
-        saved: this.saved
+        task: this.task
       });
       return;
     }
     // The first one sits in the same pot and comes along in any case.
-    const comes = !this.missed || this.saved || this.floor === 0;
-    const friend = !this.missed && this.air ? 2 : comes ? 1 : 0;
-    if (friend === 2) this.chain++;
-    if (friend) this.crew.push(this.floor);
+    const friend = !this.missed || this.floor === 0;
+    const air = !this.missed && this.air;
+    if (air) this.chain++;
+    if (friend) this.join(this.floor);
     this.missed = false;
-    this.saved = false;
+    this.sinks = false;
     for (const q of this.plates) q.broken ||= DT;
-    this.events.push({ is: 'right', plate: p, floor: this.floor, friend });
+    this.events.push({ is: 'right', plate: p, floor: this.floor, friend, air });
+    if (air) this.fill();
     const from = this.y;
     this.floor++;
     this.air = true;
@@ -334,6 +414,7 @@ export class Climb {
       this.flying = true;
       this.aim = null;
       this.got = 0;
+      this.steered = false;
       this.vy = 26;
       this.candy = figure(
         FLIGHTS.indexOf(this.floor),
