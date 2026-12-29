@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { type Facts, grade, Trainer } from '../../core/tasks.ts';
+import { readProgress } from './index.ts';
 import {
+  CUSHION,
   type Event,
   FLOOD,
   H,
@@ -10,6 +12,7 @@ import {
   RADIUS,
   Raid,
   type Spot,
+  TREATS,
   W
 } from './sim.ts';
 import { seeded } from '../../../tests/seeded.ts';
@@ -37,7 +40,7 @@ function way(r: Raid, target: Spot): Spot {
     if (gap(p, target) < 0.6 || gap(p, r) < 0.6) return false;
     return (
       r.things.some(t => gap(p, t) < t.r + RADIUS) ||
-      (!r.carrying &&
+      (r.phase === 'steal' &&
         r.biscuits.some(
           b => !b.gone && !b.stale && b !== target && gap(p, b) < PICK
         ))
@@ -75,43 +78,71 @@ function way(r: Raid, target: Spot): Spot {
   );
 }
 
-/** Fetches the right biscuit and hides in time. */
-function play(r: Raid, minutes: number): Event[] {
+/**
+ * Piles up to `high` right biscuits before it goes home, hides from the
+ * lemonade in time and stands still while the cat looks.
+ */
+function play(r: Raid, minutes: number, high: number): Event[] {
   const seen: Event[] = [];
   for (let n = 0; n < 3600 * minutes && !r.done; n++) {
-    if (n % 6 === 0) {
+    if (n % 6 === 0 && r.phase !== 'steal') {
+      const right = r.biscuits.find(b => b.value === r.task.result);
+      r.aim = r.phase === 'big' ? { ...CUSHION } : { ...(right ?? NEST) };
+    } else if (n % 6 === 0) {
       const dry = [NEST, ...r.cups].sort((a, b) => gap(a, r) - gap(b, r))[0]!;
       const target =
-        r.flood < gap(dry, r) / 4 + 1
+        r.flood < gap(dry, r) / 3.5 + 2
           ? dry
-          : r.carrying
+          : r.pile.length >= high || r.left === 0
             ? NEST
-            : r.biscuits.find(b => b.value === r.task.result)!;
-      r.aim = gap(target, r) < 0.4 ? { ...target } : way(r, target);
+            : r.biscuits.find(b => b.value === r.task.result);
+      if (!target || r.watched) r.aim = null;
+      else r.aim = gap(target, r) < 0.4 ? { ...target } : way(r, target);
     }
     r.step();
     seen.push(...r.events.splice(0));
   }
   return seen;
 }
+/** Puts the ant onto a biscuit, the right one or a wrong one. */
+function grab(r: Raid, right = true): void {
+  for (let n = 0; n < 120 && !r.open; n++) r.step();
+  const b = r.biscuits.find(
+    x => !x.gone && (x.value === r.task.result) === right
+  )!;
+  r.x = b.x;
+  r.y = b.y;
+  r.step();
+}
+function until(r: Raid, mood: Raid['cat']['mood']): void {
+  for (let n = 0; n < 60 * 20 && r.cat.mood !== mood; n++) r.step();
+  expect(r.cat.mood).toBe(mood);
+}
 
 describe('Krümelklau', () => {
-  it('can be finished on every blanket', () => {
+  it('can be finished on every blanket, one by one or with high piles', () => {
     LEVELS.forEach((l, i) => {
-      for (let seed = 1; seed <= 5; seed++) {
-        const { raid } = start(i, seed);
-        play(raid, 8);
-        expect(raid.done, `${l.name} ${seed}`).toBe(true);
-        expect(raid.brought).toBe(l.goal);
-        expect(raid.washed, `${l.name} ${seed}`).toBe(0);
-        // Straight home is always faster than the cat.
-        expect(raid.caught, `${l.name} ${seed}`).toBe(0);
-      }
+      for (let seed = 1; seed <= 2; seed++)
+        for (const high of [1, 3, 20]) {
+          const { raid } = start(i, seed);
+          const seen = play(raid, 8, high);
+          const name = `${l.name} ${seed} ${high}`;
+          expect(raid.done, name).toBe(true);
+          expect(raid.brought, name).toBe(l.goal);
+          expect(raid.treats, name).toBe(TREATS);
+          expect(raid.washed, name).toBe(0);
+          // Whoever stands still is never seen.
+          expect(raid.caught, name).toBe(0);
+          expect(
+            seen.some(e => e.is === 'seen'),
+            name
+          ).toBe(false);
+        }
     });
   });
 
   it('keeps the nest and the cups dry, and nothing else', () => {
-    const { raid } = start(0, 3);
+    const { raid } = start(1, 3);
     raid.aim = { ...raid.cups[0]! };
     raid.biscuits = [];
     for (let n = 0; n < 60 * 60; n++) raid.step();
@@ -123,54 +154,143 @@ describe('Krümelklau', () => {
     expect(raid.washed).toBe(1);
   });
 
-  it('lets the cat catch whoever dawdles, but not in the nest or a cup', () => {
-    const steal = (): Raid => {
-      const { raid } = start(1, 6);
-      const b = raid.biscuits.find(x => x.value === raid.task.result)!;
-      raid.x = b.x;
-      raid.y = b.y;
-      raid.step();
-      expect(raid.cat.mood).toBe('wakes');
-      return raid;
-    };
-    const slow = steal();
-    for (let n = 0; n < 60 * 10; n++) slow.step();
-    expect(slow.caught).toBe(1);
-    expect(slow.carrying).toBeNull();
-    expect(
-      slow.biscuits.some(b => !b.gone && b.value === slow.task.result)
-    ).toBe(true);
-    expect(slow.cat.mood).toMatch(/returns|sleeps/);
-    const hidden = steal();
-    Object.assign(hidden, hidden.cups[0]!);
-    for (let n = 0; n < 60 * 10; n++) hidden.step();
-    expect(hidden.caught).toBe(0);
-    expect(hidden.carrying).not.toBeNull();
-    expect(hidden.cat.mood).toBe('sleeps');
+  it('has no lemonade on the first blanket', () => {
+    const { raid } = start(0, 3);
+    raid.aim = { x: 2, y: 2 };
+    for (let n = 0; n < 60 * 90; n++) raid.step();
+    expect(raid.front).toBeNull();
+    expect(raid.washed).toBe(0);
   });
 
-  it('counts a mistake once and lets the right biscuit follow', () => {
-    const { raid, facts } = start(1, 4);
-    const go = (right: boolean): void => {
+  it('lets the cat see only thieves that move', () => {
+    const { raid } = start(0, 6);
+    grab(raid);
+    until(raid, 'peeks');
+    until(raid, 'sleeps');
+    expect(raid.pile).toHaveLength(1);
+    until(raid, 'peeks');
+    raid.aim = { x: 2, y: 12 };
+    until(raid, 'hunts');
+    raid.aim = null;
+    until(raid, 'eats');
+    expect(raid.caught).toBe(1);
+    expect(raid.pile).toHaveLength(0);
+    // The task goes on, and nothing that is home was lost.
+    until(raid, 'sleeps');
+    expect(raid.open).toBe(true);
+    expect(raid.ants).toBe(3);
+  });
+
+  it('counts no wrong biscuit it was only thrown onto, but takes the right one', () => {
+    for (const right of [true, false]) {
+      const { raid } = start(0, 6);
+      grab(raid);
+      for (let n = 0; n < 120 && !raid.open; n++) raid.step();
       const b = raid.biscuits.find(
-        x => !x.gone && (x.value === raid.task.result) === right
+        x => (x.value === raid.task.result) === right
       )!;
-      raid.x = b.x;
-      raid.y = b.y;
-      raid.step();
-    };
+      Object.assign(raid, { x: 10, y: 12, turn: 0 });
+      raid.biscuits = [Object.assign(b, { x: 11.2, y: 12 })];
+      Object.assign(raid.cat, { x: 9, y: 12, mood: 'hunts', since: 1 });
+      for (let n = 0; n < 90; n++) raid.step();
+      expect(raid.caught).toBe(1);
+      expect(raid.mistakes).toBe(0);
+      expect(raid.pile).toHaveLength(right ? 1 : 0);
+    }
+  });
+
+  it('leaves whoever carries nothing alone', () => {
+    const { raid } = start(0, 6);
+    raid.aim = { x: 15, y: 8 };
+    for (let n = 0; n < 60 * 30; n++) raid.step();
+    expect(raid.cat.mood).toBe('sleeps');
+  });
+
+  it('gives up the hunt at a cup', () => {
+    const { raid } = start(1, 6);
+    grab(raid);
+    until(raid, 'peeks');
+    raid.aim = { x: 2, y: 12 };
+    until(raid, 'hunts');
+    raid.aim = null;
+    Object.assign(raid, raid.cups[0]!);
+    until(raid, 'returns');
+    expect(raid.pile).toHaveLength(1);
+    expect(raid.caught).toBe(0);
+  });
+
+  it('rewards bringing several at once', () => {
+    const { raid } = start(0, 2);
+    for (let i = 0; i < 3; i++) grab(raid);
+    expect(raid.pile).toHaveLength(3);
+    expect(raid.pace).toBeLessThan(5.6);
+    Object.assign(raid, { x: NEST.x, y: NEST.y });
+    raid.step();
+    expect(raid.brought).toBe(3);
+    expect(raid.tower).toBe(3);
+    // One for each, two for the pile.
+    expect(raid.ants).toBe(3 + 5);
+  });
+
+  it('counts a mistake once, and the crunch makes the cat stir', () => {
+    const { raid, facts } = start(1, 4);
     const key = raid.task.key;
-    go(false);
-    go(false);
-    expect(raid.carrying).toBeNull();
+    grab(raid, false);
+    grab(raid, false);
+    expect(raid.pile).toHaveLength(0);
+    expect(raid.cat.mood).toBe('sleeps');
     expect(facts[key]).toMatchObject({ right: 0, wrong: 1 });
-    go(true);
-    expect(raid.carrying).not.toBeNull();
-    raid.x = NEST.x;
-    raid.y = NEST.y;
+    grab(raid);
+    expect(raid.pile).toEqual([{ value: expect.any(Number), clean: false }]);
+    expect(facts[key]).toMatchObject({ right: 0, wrong: 1 });
+    grab(raid, false);
+    raid.step();
+    expect(raid.cat.mood).toBe('stirs');
+    Object.assign(raid, { x: NEST.x, y: NEST.y });
     raid.step();
     expect(raid.brought).toBe(1);
     expect(raid.ants).toBe(3);
-    expect(facts[key]).toMatchObject({ right: 0, wrong: 1 });
+    // Home in time: the music may go on.
+    raid.events = [];
+    raid.step();
+    expect(raid.cat.mood).toBe('sleeps');
+    expect(raid.events).toContainEqual({ is: 'calm' });
+  });
+
+  it('carries the cat away with three right biscuits', () => {
+    const { raid, facts } = start(0, 5);
+    while (raid.phase === 'steal') {
+      grab(raid);
+      if (raid.left === 0) Object.assign(raid, { x: NEST.x, y: NEST.y });
+      raid.step();
+    }
+    expect(raid.tower).toBe(raid.level.goal);
+    Object.assign(raid, CUSHION);
+    for (let n = 0; n < 60 * 8; n++) raid.step();
+    expect(raid.things).toHaveLength(0);
+    expect(raid.phase).toBe('carry');
+    // Home does not count before the cat has had its biscuits.
+    grab(raid, false);
+    expect(raid.treats).toBe(0);
+    expect(Object.values(facts).some(f => f.wrong > 0)).toBe(true);
+    for (let i = 0; i < 3; i++) grab(raid);
+    expect(raid.treats).toBe(3);
+    raid.aim = { ...NEST };
+    for (let n = 0; n < 60 * 12; n++) raid.step();
+    expect(raid.done).toBe(true);
+    expect(raid.stars).toBe(3);
+  });
+
+  it('reads old and damaged progress', () => {
+    expect(readProgress({ stars: [3, 1], colony: 12 })).toEqual({
+      stars: [3, 1, 0, 0, 0],
+      colony: 12,
+      tower: 0
+    });
+    expect(readProgress({ stars: 'x', colony: -1, tower: NaN })).toEqual({
+      stars: [0, 0, 0, 0, 0],
+      colony: 0,
+      tower: 0
+    });
   });
 });
