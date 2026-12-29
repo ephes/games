@@ -29,6 +29,8 @@ abstract class Quiz {
   done = false;
   /** Seconds the solution is still shown; no answer counts until then. */
   look = 0;
+  /** The last wrong answer. */
+  given = 0;
   protected since = 0;
   protected teacher: Teacher;
 
@@ -49,6 +51,7 @@ abstract class Quiz {
       this.advance(true);
     } else {
       this.wrong++;
+      this.given = value;
       this.look = LOOK;
     }
     return ok;
@@ -67,10 +70,19 @@ abstract class Quiz {
 
 export class Sprint extends Quiz {
   left = SECONDS;
+  /** Seconds the clock still stands, while answers go on counting. */
+  private rest = 0;
 
   constructor(teacher: Teacher) {
     super(teacher);
     this.advance();
+  }
+  /** Whoever looks up at something new shall lose no time. */
+  hold(secs: number): void {
+    this.rest = secs;
+  }
+  get held(): boolean {
+    return this.rest > 0;
   }
   protected advance(): void {
     this.task = this.teacher.next();
@@ -80,6 +92,10 @@ export class Sprint extends Quiz {
     const waits = this.look > 0;
     super.step(dt);
     if (this.done || waits) return;
+    if (this.rest > 0) {
+      this.rest -= dt;
+      return;
+    }
     this.left = Math.max(0, this.left - dt);
     if (this.left === 0) this.done = true;
   }

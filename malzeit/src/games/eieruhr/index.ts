@@ -5,7 +5,16 @@ import { missedList } from '../../core/parts.ts';
 import type { Trainer } from '../../core/tasks.ts';
 import { el, fit, loop, offer } from '../../core/ui.ts';
 import { animal, bigEgg } from './animals.ts';
-import { friendsOf, KINDS, missing, nameOf, TEN } from './brood.ts';
+import {
+  cracksOf,
+  dozens,
+  friendsOf,
+  KINDS,
+  missing,
+  nameOf,
+  PAINTS,
+  sizeOf
+} from './brood.ts';
 import { Exam, SECONDS, Sprint } from './quiz.ts';
 import { type Look, seal, View } from './view.ts';
 import './style.css';
@@ -38,12 +47,14 @@ const FAST: Song = {
 const STRETCH = 20;
 /** Seconds everybody dances before the result is shown. */
 const PARTY = 3.6;
+/** Seconds the clock stands when somebody hatches. */
+const GREET = 1.5;
 
 interface Progress {
   best: number;
   /** Best seal for each table, 1 to 3. */
   seals: Record<string, number>;
-  /** All chicks so far; every tenth brings a friend. */
+  /** All chicks so far; `brood.ts` says who hatched with them. */
   chicks: number;
 }
 const count = (v: unknown, most: number): number =>
@@ -140,7 +151,15 @@ function mount(root: HTMLElement, app: App): () => void {
     () => audio.tick()
   );
   const text = el('span', {});
-  const ask = el('div', { class: 'ask', role: 'status' }, text, pad.display);
+  /** The own answer beside the solution, crossed out. */
+  const slip = el('s', { hidden: true });
+  const ask = el(
+    'div',
+    { class: 'ask', role: 'status' },
+    text,
+    slip,
+    pad.display
+  );
   const card = el('div', { class: 'quizcard', hidden: true }, ask, pad.root);
   const clock = el('span', { class: 'count' });
   const hud = el(
@@ -174,6 +193,7 @@ function mount(root: HTMLElement, app: App): () => void {
     else {
       audio.whoosh();
       audio.fanfare();
+      if (quiz instanceof Sprint) quiz.hold(GREET);
     }
   };
 
@@ -206,6 +226,8 @@ function mount(root: HTMLElement, app: App): () => void {
     text.textContent = learn
       ? `${task.a} · ${task.b} = ${task.result}`
       : `${task.a} · ${task.b} = `;
+    slip.hidden = !learn;
+    slip.textContent = String(quiz.given);
     pad.display.hidden = learn;
     pad.root.classList.toggle('off', learn);
     pad.clear();
@@ -213,8 +235,11 @@ function mount(root: HTMLElement, app: App): () => void {
   function hudNow(): void {
     // In an exam there is no clock, and the slate counts.
     clock.style.visibility = quiz instanceof Exam ? 'hidden' : '';
-    if (quiz instanceof Sprint)
-      clock.textContent = `${Math.ceil(quiz.left)} Sekunden`;
+    if (!(quiz instanceof Sprint)) return;
+    const s = Math.ceil(quiz.left);
+    clock.textContent = s === 1 ? '1 Sekunde' : `${s} Sekunden`;
+    // The clock stands: nobody loses time by looking.
+    clock.classList.toggle('held', quiz.held || quiz.look > 0);
   }
 
   /** All twelve: who has hatched already, and the eggs of the others. */
@@ -229,7 +254,7 @@ function mount(root: HTMLElement, app: App): () => void {
       ...KINDS.map((_, i) =>
         i < n
           ? portrait(at(i), 44)
-          : portrait(i, 44, i === n ? progress.chicks % TEN : 0)
+          : portrait(i, 44, i === n ? cracksOf(progress.chicks) : 0)
       )
     );
   }
@@ -315,6 +340,7 @@ function mount(root: HTMLElement, app: App): () => void {
     text.textContent = '3';
     audio.tick();
     ask.classList.remove('learn');
+    slip.hidden = true;
     pad.display.hidden = true;
     pad.root.classList.add('off');
   }
@@ -334,7 +360,8 @@ function mount(root: HTMLElement, app: App): () => void {
     if (ok === null) return;
     if (ok) {
       // The notes climb until the big egg opens.
-      audio.right(Math.min(7, progress.chicks % TEN));
+      const size = sizeOf(friendsOf(progress.chicks));
+      audio.right(Math.min(7, size - missing(progress.chicks)));
       save(p => void p.chicks++);
       view.lay();
       if (quiz instanceof Sprint && old && quiz.right === old + 1) {
@@ -388,10 +415,15 @@ function mount(root: HTMLElement, app: App): () => void {
 
   /** The bell rings and everybody dances. */
   function celebrate(): void {
-    state = 'party';
-    party = 0;
     hud.hidden = true;
     card.hidden = true;
+    if (!quiz?.right) {
+      // Nothing to dance about, and no fuss either.
+      end();
+      return;
+    }
+    state = 'party';
+    party = 0;
     view.ring();
     measure(true);
   }
@@ -400,14 +432,21 @@ function mount(root: HTMLElement, app: App): () => void {
     const from = friendsOf(before);
     const to = friendsOf(progress.chicks);
     const n = missing(progress.chicks);
+    const paint = dozens(to);
     return el(
       'div',
       { class: 'hatched' },
       ...Array.from({ length: Math.min(3, to - from) }, (_, i) =>
-        portrait(to - Math.min(3, to - from) + i, 58)
+        portrait(to - Math.min(3, to - from) + i, 48)
       ),
-      portrait(to, 58, progress.chicks % TEN),
-      el('p', {}, `Noch ${n} Küken bis zum nächsten!`)
+      portrait(to, 48, cracksOf(progress.chicks)),
+      el(
+        'p',
+        {},
+        paint > dozens(from)
+          ? `Alle zwölf sind da! Die Eieruhr ist jetzt ${PAINTS[paint]}.`
+          : `Noch ${n === 1 ? 'ein' : n} Küken, dann schlüpft jemand!`
+      )
     );
   }
 
@@ -422,41 +461,54 @@ function mount(root: HTMLElement, app: App): () => void {
         p.seals[q.row] = Math.max(p.seals[q.row] ?? 0, rank);
       });
       audio.fanfare();
+      const row = el('span', { class: 'nobreak' }, `${q.row}er-Reihe`);
       parts.push(
         el(
-          'h2',
-          {},
-          'Die ',
-          el('span', { class: 'nobreak' }, `${q.row}er-Reihe`),
-          ' sitzt!'
-        ),
-        badge(rank, String(q.row), 128),
-        el(
-          'p',
-          {},
-          rank === 3
-            ? 'Alles auf Anhieb richtig. Das gibt Gold!'
-            : `Siegel in ${RANK[rank]}. ${
-                q.wrong === 1
-                  ? 'Einmal hast du dich vertan.'
-                  : `${q.wrong} Mal hast du dich vertan.`
-              }`
+          'div',
+          { class: 'score' },
+          badge(rank, String(q.row), 84),
+          el(
+            'div',
+            {},
+            // "It sits" only if it does.
+            el('h2', {}, 'Die ', row, rank > 1 ? ' sitzt!' : ' ist geschafft!'),
+            el(
+              'p',
+              {},
+              rank === 3
+                ? 'Alles auf Anhieb richtig: Gold!'
+                : rank === 2
+                  ? 'Fast alles auf Anhieb: Silber!'
+                  : 'Bronze! Noch einmal üben, dann sitzt sie.'
+            )
+          )
         )
       );
     } else {
       const record = q.right > old;
       if (record) save(p => (p.best = Math.max(p.best, q.right)));
       if (record) audio.fanfare();
+      const sums = q.right === 1 ? 'Aufgabe' : 'Aufgaben';
       parts.push(
-        el('h2', {}, record && old ? 'Neuer Rekord!' : 'Es hat geklingelt!'),
-        el('p', { class: 'result' }, String(q.right)),
-        el(
-          'p',
-          {},
-          `${q.right === 1 ? 'Aufgabe' : 'Aufgaben'} in ${SECONDS} Sekunden.${
-            !record && old ? ` Dein Rekord ist ${old}.` : ''
-          }`
-        )
+        el('h2', {}, record && old ? 'Neuer Rekord!' : 'Ring, ring!'),
+        q.right
+          ? el(
+              'div',
+              { class: 'score' },
+              el('b', { class: 'result' }, String(q.right)),
+              el(
+                'p',
+                {},
+                !record && old
+                  ? `${sums}. Dein Rekord ist ${old}.`
+                  : `${sums} in ${SECONDS} Sekunden.`
+              )
+            )
+          : el(
+              'p',
+              {},
+              'Lass dir ruhig Zeit. Schon das erste Ergebnis ist ein Küken.'
+            )
       );
     }
     const again = el(
@@ -480,8 +532,7 @@ function mount(root: HTMLElement, app: App): () => void {
         ...parts,
         hatched(),
         missedList(trainer),
-        again,
-        other
+        el('div', { class: 'actions' }, again, other)
       )
     );
     panel.classList.add('low');

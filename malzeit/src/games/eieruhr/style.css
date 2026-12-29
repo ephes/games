@@ -19,6 +19,16 @@
   border-radius: 14px;
 }
 .quizcard .ask.learn {
+  background: #f9dcd3;
+}
+.quizcard .ask s {
+  margin-left: 0.5em;
+  color: var(--tomate-tief);
+  font-size: 0.62em;
+  font-weight: 500;
+  text-decoration-thickness: 0.1em;
+}
+.count.held {
   background: var(--butter);
 }
 .tables {
@@ -53,7 +63,7 @@
   line-height: 1.2;
 }
 .hatched p {
-  flex: 1 1 6.5em;
+  flex: 1 1 7em;
   max-width: fit-content;
   text-align: left;
 }
@@ -77,9 +87,51 @@
 }
 .result {
   color: var(--tomate);
-  font-size: 92px;
-  font-weight: 700;
-  line-height: 0.95;
+  font-size: 68px;
+  line-height: 1;
+}
+.score {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  line-height: 1.25;
+  text-align: left;
+}
+.score .result + p {
+  max-width: 8.5em;
+}
+.score h2 {
+  margin-bottom: 5px;
+}
+.score .seal {
+  flex: none;
+}
+.actions {
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  width: 100%;
+}
+.low .panel {
+  gap: 10px;
+  padding: 16px 18px 14px;
+}
+.low .panel h2 {
+  font-size: 34px;
+}
+.low .panel .score h2 {
+  font-size: 28px;
+}
+.low .go {
+  min-height: 54px;
+}
+.low .missed {
+  padding: 6px 12px 8px;
+}
+.low .missed ul {
+  font-size: 18px;
+  line-height: 1.3;
 }
 @media (orientation: landscape) {
   .quizcard {
@@ -95,6 +147,10 @@
   /* The card is narrow here, and 12 · 12 = 144 has to fit. */
   .quizcard .ask {
     font-size: clamp(30px, 5.9vw, 50px);
+  }
+  .quizcard .ask.learn {
+    font-size: clamp(26px, 4.9vw, 42px);
+    line-height: 1.32;
   }
   .panelwrap.low {
     place-items: center end;
@@ -116,15 +172,27 @@
     grid-template-columns: repeat(12, 1fr);
   }
   .result {
-    font-size: 50px;
-  }
-  .low .panel h2 {
-    font-size: 30px;
-  }
-  .low .go {
-    min-height: 50px;
+    font-size: 48px;
   }
   .low .panel {
     gap: 7px;
+    padding: 10px 14px;
+  }
+  .low .panel h2 {
+    font-size: 28px;
+  }
+  .low .panel .score h2 {
+    font-size: 22px;
+  }
+  .score .seal {
+    margin: -8px 0;
+    zoom: 0.8;
+  }
+  .actions {
+    grid-template-columns: 1fr auto;
+  }
+  .low .go {
+    min-height: 46px;
+    font-size: 20px;
   }
 }

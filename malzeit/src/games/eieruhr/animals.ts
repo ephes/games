@@ -718,6 +718,22 @@ const DRAW: Draw[] = [
   }
 ];
 
+/** Height and size of the face of each kind, for the glasses. */
+const EYES = [
+  [-0.4, 0.82],
+  [-0.58, 0.95],
+  [-0.33, 1.05],
+  [-0.55, 0.85],
+  [-0.86, 0.72],
+  [-0.8, 0.9],
+  [-0.38, 0.85],
+  [-0.42, 0.95],
+  [-0.18, 0.8],
+  [-0.9, 0.8],
+  [-0.6, 0.98],
+  [-0.55, 0.98]
+] as const;
+
 /** Friend number `n` with feet on 0, 0; about 2.4 r high. */
 export function animal(
   c: Ctx,
@@ -726,13 +742,13 @@ export function animal(
   face: Face,
   time: number
 ): void {
-  const { kind, hat } = friend(n);
+  const { kind, outfit } = friend(n);
   c.save();
   c.translate(0, -r);
   c.save();
   DRAW[kind]!(c, r, face, time);
   c.restore();
-  if (hat) {
+  if (outfit === 1) {
     const top = -r * 1.02;
     c.fillStyle = ['#ffd36b', '#4f7f2e', '#5f86b8'][n % 3]!;
     poly(c, -r * 0.36, top, 0, top - r * 0.75, r * 0.36, top);
@@ -741,6 +757,71 @@ export function animal(
     circle(c, 0, top - r * 0.75, r * 0.13);
     c.fill();
     c.fillRect(-r * 0.36, top - r * 0.1, r * 0.72, r * 0.12);
-  }
+  } else if (outfit === 2) {
+    const [y, q] = EYES[kind]!;
+    c.translate(0, r * (y - q * 0.09));
+    c.fillStyle = INK;
+    for (const s of [-1, 1]) {
+      box(
+        c,
+        s * r * q * 0.31 - r * q * 0.25,
+        -r * q * 0.17,
+        r * q * 0.5,
+        r * q * 0.36,
+        r * q * 0.13
+      );
+      c.fill();
+    }
+    c.fillRect(-r * q * 0.2, -r * q * 0.13, r * q * 0.4, r * q * 0.09);
+    c.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    for (const s of [-1, 1]) {
+      const x = s * r * q * 0.31;
+      poly(
+        c,
+        x - r * q * 0.13,
+        r * q * 0.08,
+        x - r * q * 0.02,
+        -r * q * 0.1,
+        x + r * q * 0.05,
+        -r * q * 0.1,
+        x - r * q * 0.06,
+        r * q * 0.08
+      );
+      c.fill();
+    }
+  } else if (outfit === 3) crown(c, 0, -r * 0.92, r * 0.55);
+  c.restore();
+}
+
+/** `x`, `y` is the middle of its lower rim. */
+export function crown(c: Ctx, x: number, y: number, r: number): void {
+  c.save();
+  c.translate(x, y);
+  c.fillStyle = '#ffd36b';
+  c.strokeStyle = '#d59413';
+  c.lineWidth = r * 0.1;
+  c.lineJoin = 'round';
+  poly(
+    c,
+    -r,
+    0,
+    -r * 1.2,
+    -r * 1.23,
+    -r * 0.53,
+    -r * 0.6,
+    0,
+    -r * 1.53,
+    r * 0.53,
+    -r * 0.6,
+    r * 1.2,
+    -r * 1.23,
+    r,
+    0
+  );
+  c.fill();
+  c.stroke();
+  c.fillStyle = '#d8402f';
+  circle(c, 0, -r * 0.4, r * 0.18);
+  c.fill();
   c.restore();
 }

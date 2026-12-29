@@ -10,14 +10,24 @@ import {
   poly,
   TAU
 } from '../../core/paint.ts';
-import { animal, bigEgg, chick, eggPath, half, INK } from './animals.ts';
-import { friendsOf, KINDS, nameOf, TEN } from './brood.ts';
+import { animal, bigEgg, chick, crown, eggPath, half, INK } from './animals.ts';
+import {
+  cracksOf,
+  dozens,
+  friendsOf,
+  KINDS,
+  nameOf,
+  sizeOf,
+  startOf
+} from './brood.ts';
 
 /** Steps, 60 a second. */
 const FLIGHT = 26;
 const SHOW = 100;
 const HOP = 34;
 const ROLL = 40;
+/** The chicks of an opened egg climb into their basket. */
+const CLIMB = 30;
 
 export interface Look {
   /** Seconds left, or null in an exam. */
@@ -35,6 +45,13 @@ export interface Look {
 const TIMER = { x: -2.35, y: -2.5, r: 1.42 };
 const EGG = { x: 2.35, y: -2.5, r: 1.32 };
 const BACK = -3.3;
+/** Upper and lower half of the timer, in the order of `PAINTS`. */
+const COLORS = [
+  ['#d8402f', '#b22c22'],
+  ['#5a9e3e', '#437c2c'],
+  ['#4585c4', '#3167a0'],
+  ['#f2b632', '#cf8f17']
+] as const;
 
 export class View {
   /** Told when a chick or somebody from a big egg arrives. */
@@ -59,7 +76,8 @@ export class View {
   /** Steps since the present big egg rolled in. */
   private fresh = ROLL;
   private wobble = 0;
-  private rows = 1;
+  /** Baskets on the table, growing smoothly. */
+  private baskets = 1;
   private crown = 0;
   /** Steps since the bell, or -1. */
   private bell = -1;
@@ -76,13 +94,13 @@ export class View {
   }
   /** Starts with the chicks of the last unfinished ten. */
   begin(chicks: number): void {
-    this.base = chicks - (chicks % TEN);
+    this.base = startOf(friendsOf(chicks));
     this.chicks = chicks;
     this.flying = [];
     this.shells = [];
     this.open = null;
     this.fresh = ROLL;
-    this.rows = 1;
+    this.baskets = 1;
     this.crown = 0;
     this.bell = -1;
     this.bpm = 0;
@@ -114,7 +132,10 @@ export class View {
       w: near(this.room.w, this.goal.w),
       h: near(this.room.h, this.goal.h)
     };
-    this.rows += (this.rowCount() - this.rows) * 0.14;
+    this.baskets = near(
+      this.baskets,
+      Math.max(1, friendsOf(this.landed) - friendsOf(this.base))
+    );
     if (this.crown) this.crown++;
     if (this.bell >= 0) this.bell++;
     this.wobble = Math.max(0, this.wobble - 1 / 24);
@@ -124,8 +145,9 @@ export class View {
         this.shells.push({ t: 0, n: f.n });
         this.wobble = 1;
         this.heard('chick');
-        if ((f.n + 1) % TEN === 0) {
-          this.open = { t: 0, n: friendsOf(f.n) };
+        const n = friendsOf(f.n);
+        if (friendsOf(f.n + 1) > n) {
+          this.open = { t: 0, n };
           this.heard('friend');
         }
       }
@@ -136,9 +158,6 @@ export class View {
     if (this.open && this.open.t > SHOW + HOP) this.open = null;
   }
 
-  private rowCount(): number {
-    return Math.max(1, Math.ceil((this.chicks - this.base) / TEN));
-  }
   /** Chicks that have arrived; the others are still in the air. */
   private get landed(): number {
     return this.chicks - this.flying.length;
@@ -179,49 +198,101 @@ export class View {
     return Math.abs(Math.sin((b - late) * Math.PI)) * (this.bpm ? 1 : 0.35);
   }
 
-  /** Place 0 to 9 in row `row`, 10 for the friend at its end. */
-  private place(
-    row: number,
-    i: number,
-    wide: number
-  ): [number, number, number] {
-    const gap = (wide - 0.5) / 11.6;
-    const pitch = Math.min(0.82, 2.2 / Math.max(1, this.rows - 0.6));
-    const x = (i - 5) * gap - 0.1 + (row % 2 ? 0.12 : -0.12);
-    return [
-      i === TEN ? x + gap * 0.3 : x,
-      -0.22 - (this.rows - 1 - row) * pitch,
-      gap
-    ];
+  /** Place of chick `n` in the front row. */
+  private place(n: number, wide: number): [number, number, number] {
+    const gap = Math.min(1, (wide - 0.4) / 10);
+    const i = n - startOf(friendsOf(n));
+    return [(i - 4.5) * gap, -0.22, Math.min(0.5, gap * 0.53)];
+  }
+  /** Place and size of the basket for egg `n`, all side by side. */
+  private basketAt(n: number, wide: number): [number, number, number] {
+    const k = n - friendsOf(this.base);
+    const size = Math.min(1, (wide - 0.3) / (this.baskets * 1.7));
+    return [(k - (this.baskets - 1) / 2) * 1.7 * size, -1.3, size];
   }
 
+  /** Who is done sits in a basket; the present chicks stand in front. */
   private choir(c: Ctx, wide: number): void {
-    const { base, landed } = this;
-    const all = Math.max(1, Math.ceil((landed - base) / TEN));
-    // More than eight rows would hide each other anyway.
-    for (let row = Math.max(0, all - 8); row < all; row++) {
-      const from = base + row * TEN;
-      const n = friendsOf(from);
-      if (from + TEN <= landed && this.open?.n !== n) {
-        const [x, y, gap] = this.place(row, TEN, wide);
-        this.shadow(c, x, y, gap * 0.6);
-        this.friendAt(c, x, y, Math.min(0.78, gap * 0.9), n);
-      }
-      for (let i = 0; i < TEN && from + i < landed; i++) {
-        const [x, y, gap] = this.place(row, i, wide);
-        const r = Math.min(0.5, gap * 0.52);
-        this.shadow(c, x, y, r * 0.8);
-        const s = this.shells.find(s => s.n === from + i);
-        const pop = s ? Math.min(1, 0.4 + s.t / 12) : 1;
-        const up = this.hop(from + i) * (this.party ? 0.6 : 0.2);
+    const now = friendsOf(this.landed);
+    const { open } = this;
+    for (let n = friendsOf(this.base); n < now; n++) {
+      const [x, y, size] = this.basketAt(n, wide);
+      const here = open?.n !== n;
+      this.basket(c, x, y, size, n, here, here || open.t >= CLIMB);
+    }
+    if (open && open.t < CLIMB) {
+      const [bx, by, size] = this.basketAt(open.n, wide);
+      const t = open.t / CLIMB;
+      for (let n = startOf(open.n); n < startOf(open.n + 1); n++) {
+        const [x, y, r] = this.place(n, wide);
         c.save();
-        c.translate(x, y - up);
-        c.scale(pop, pop);
-        chick(c, r, from + i, s || this.party ? up * 2 + 0.3 : 0);
+        c.translate(
+          x + (bx - x) * t,
+          y + (by - 0.4 - y) * t - Math.sin(t * Math.PI) * 0.8
+        );
+        chick(c, r + (0.27 * size - r) * t, n, 0.8);
         c.restore();
-        if (s) this.crumbs(c, x, y - r, r, s.t);
       }
     }
+    for (let n = startOf(now); n < this.landed; n++) {
+      const [x, y, r] = this.place(n, wide);
+      this.shadow(c, x, y, r * 0.8);
+      const s = this.shells.find(s => s.n === n);
+      const pop = s ? Math.min(1, 0.4 + s.t / 12) : 1;
+      const up = this.hop(n) * (this.party ? 0.6 : 0.2);
+      c.save();
+      c.translate(x, y - up);
+      c.scale(pop, pop);
+      chick(c, r, n, s || this.party ? up * 2 + 0.3 : 0);
+      c.restore();
+      if (s) this.crumbs(c, x, y - r, r, s.t);
+    }
+  }
+
+  /** The chicks of one big egg and whoever came out of it. */
+  private basket(
+    c: Ctx,
+    x: number,
+    y: number,
+    size: number,
+    n: number,
+    friend: boolean,
+    chicks: boolean
+  ): void {
+    c.save();
+    c.translate(x, y);
+    c.scale(size, size);
+    this.shadow(c, 0, 0, 0.85);
+    if (friend) this.friendAt(c, 0, -0.3, 0.64, n);
+    if (chicks)
+      for (let i = 0; i < 4; i++) {
+        const up = this.hop(n * 7 + i) * (this.party ? 0.3 : 0.08);
+        c.save();
+        c.translate([-0.58, 0.58, -0.3, 0.3][i]!, (i < 2 ? -0.32 : -0.2) - up);
+        chick(c, 0.27, i, this.party ? 0.5 : 0);
+        c.restore();
+      }
+    c.fillStyle = '#c98a45';
+    poly(c, -0.8, -0.52, 0.8, -0.52, 0.64, 0.04, -0.64, 0.04);
+    c.fill();
+    c.strokeStyle = '#a86c2f';
+    c.lineWidth = 0.05;
+    c.beginPath();
+    for (let i = -3; i <= 3; i++) {
+      c.moveTo(i * 0.22, -0.5);
+      c.lineTo(i * 0.18, 0.02);
+    }
+    c.moveTo(-0.73, -0.24);
+    c.lineTo(0.73, -0.24);
+    c.stroke();
+    c.fillStyle = '#e2a75f';
+    box(c, -0.86, -0.6, 1.72, 0.17, 0.08);
+    c.fill();
+    c.fillStyle = '#fffaf0';
+    box(c, -0.27, -0.4, 0.54, 0.38, 0.1);
+    c.fill();
+    label(c, String(sizeOf(n)), 0, -0.21, 0.34, INK);
+    c.restore();
   }
   private get party(): boolean {
     return this.bell >= 0;
@@ -232,11 +303,11 @@ export class View {
     c.fill();
   }
   private friendAt(c: Ctx, x: number, y: number, r: number, n: number): void {
-    const up = this.hop(n + 500) * (this.party ? 0.55 : 0.14);
+    const up = this.hop(n + 500) * r * (this.party ? 0.6 : 0.2);
     c.save();
     c.translate(x, y - up);
     if (this.party) c.rotate(Math.sin(this.beat * Math.PI + n) * 0.12);
-    animal(c, r, n, this.party || up > 0.09 ? 'jubelt' : 'froh', this.time);
+    animal(c, r, n, this.party || up > r * 0.13 ? 'jubelt' : 'froh', this.time);
     c.restore();
   }
 
@@ -262,8 +333,7 @@ export class View {
   }
 
   private flight(c: Ctx, f: { t: number; n: number }, wide: number): void {
-    const i = f.n - this.base;
-    const [x, y, gap] = this.place(Math.floor(i / TEN), i % TEN, wide);
+    const [x, y, r] = this.place(f.n, wide);
     const t = f.t / FLIGHT;
     const x0 = TIMER.x;
     const y0 = TIMER.y - 2.6;
@@ -273,8 +343,7 @@ export class View {
       y0 + (y - 0.4 - y0) * t * t - Math.sin(t * Math.PI) * 0.7
     );
     c.rotate((1 - t) * 6);
-    const r = Math.min(0.46, gap * 0.48);
-    eggPath(c, r);
+    eggPath(c, r * 0.92);
     c.fillStyle = '#fff4e0';
     c.fill();
     c.lineWidth = 0.05;
@@ -287,7 +356,7 @@ export class View {
   private egg(c: Ctx): void {
     if (this.open && this.open.t < SHOW) return;
     const n = friendsOf(this.landed);
-    const cracks = this.landed % TEN;
+    const cracks = cracksOf(this.landed);
     const { x, y, r } = EGG;
     const p = Math.min(1, this.fresh / ROLL);
     const away = (1 - p) ** 2 * 5;
@@ -311,7 +380,7 @@ export class View {
   private rays(c: Ctx, t: number): void {
     if (t >= SHOW) return;
     c.save();
-    c.translate(EGG.x - 0.35, EGG.y - 1.4);
+    c.translate(EGG.x, EGG.y - 1.4);
     c.globalAlpha = Math.min(1, t / 8, (SHOW - t) / 14) * 0.9;
     c.fillStyle = '#ffd36b';
     for (let i = 0; i < 12; i++) {
@@ -335,20 +404,18 @@ export class View {
   private hatch(c: Ctx, o: { t: number; n: number }, wide: number): void {
     const { x, y, r } = EGG;
     const t = o.t / 60;
-    const row = o.n - friendsOf(this.base);
-    const [tx, ty, gap] = this.place(row, TEN, wide);
+    const [tx, ty, basket] = this.basketAt(o.n, wide);
     const go = Math.min(1, Math.max(0, (o.t - SHOW) / HOP));
     const pop = Math.min(1, o.t / 11);
     const big =
-      1.25 * (pop < 1 ? pop * (2.1 - pop * 1.1) : 1 + Math.sin(t * 9) * 0.02);
-    const size = big + (Math.min(0.78, gap * 0.9) - big) * go;
-    const cx = x - 0.35;
+      1.15 * (pop < 1 ? pop * (2.1 - pop * 1.1) : 1 + Math.sin(t * 9) * 0.02);
+    const size = big + (0.64 * basket - big) * go;
     const up =
       go > 0
         ? Math.sin(go * Math.PI) * 1.5
         : Math.abs(Math.sin(t * 6)) * 0.28 * Math.max(0, 1 - t * 0.5);
     c.save();
-    c.translate(cx + (tx - cx) * go, y + (ty - y) * go - up);
+    c.translate(x + (tx - x) * go, y + (ty - 0.3 * basket - y) * go - up);
     animal(c, size, o.n, 'jubelt', this.time);
     c.restore();
     // The shell flies to both sides.
@@ -366,16 +433,18 @@ export class View {
         c.restore();
       }
     if (go === 0 && o.t > 5) {
+      // Close to the task and in front of nothing that counts.
       const text = `${nameOf(o.n)}!`;
-      const w = text.length * 0.36 + 0.7;
+      const high = Math.min(0.6, (wide - 1.2) / (text.length * 0.6));
+      const w = text.length * high * 0.62 + 0.8;
       const s = Math.min(1, (o.t - 5) / 9);
       c.save();
-      c.translate(Math.min(cx, wide / 2 - w / 2 - 0.1), y - 3.55);
+      c.translate(Math.min(x, wide / 2 - w / 2 - 0.1), -0.5);
       c.scale(s, s);
       c.fillStyle = INK;
-      box(c, -w / 2, -0.42, w, 0.84, 0.42);
+      box(c, -w / 2, -0.45, w, 0.9, 0.45);
       c.fill();
-      label(c, text, 0, 0, 0.56, '#fffaf0');
+      label(c, text, 0, 0, high, '#fffaf0');
       c.restore();
     }
   }
@@ -387,7 +456,7 @@ export class View {
   private guests(c: Ctx, wide: number, roomy: boolean): void {
     const before = friendsOf(this.base);
     const n = Math.min(before, KINDS.length);
-    const cols = roomy ? Math.min(n, 5) : n;
+    const cols = roomy ? Math.min(n, n > 10 ? 6 : 5) : n;
     for (let i = 0; i < n; i++) {
       const p = Math.min(1, Math.max(0, (this.bell - 4 - i * 3) / 26));
       if (!p) continue;
@@ -397,10 +466,11 @@ export class View {
       const x = roomy
         ? at * Math.min(2, (wide - 0.4) / cols)
         : (at / Math.max(1, n - 1)) * (wide - 1.5);
-      const y = roomy ? 2.1 + row * 1.35 : BACK + 0.3 + (i % 2) * 0.3;
+      const y = roomy ? 1.9 + row * 1.35 : BACK + 0.35 + (i % 2) * 0.2;
+      const r = roomy ? 0.88 : 0.45;
       const away = (1 - p) ** 2 * (x < 0 ? -6 : 6);
-      this.shadow(c, x + away, y, 0.6);
-      this.friendAt(c, x + away, y, roomy ? 0.88 : 0.6, before - n + i);
+      this.shadow(c, x + away, y, r * 0.7);
+      this.friendAt(c, x + away, y, r, before - n + i);
     }
   }
   private confetti(c: Ctx, wide: number, high: number): void {
@@ -470,13 +540,14 @@ export class View {
     } else if (hurry) c.rotate(Math.sin(time * 26) * 0.03);
     c.save();
     eggPath(c, r);
-    c.fillStyle = '#d8402f';
+    const [upper, lower] = COLORS[dozens(friendsOf(this.landed))]!;
+    c.fillStyle = upper;
     c.fill();
     c.clip();
     c.fillStyle = 'rgba(255, 255, 255, 0.2)';
     oval(c, -r * 0.43, -r * 0.7, r * 0.24, r * 0.43, 0.5);
     c.fill();
-    c.fillStyle = '#b22c22';
+    c.fillStyle = lower;
     c.fillRect(-r, r * 0.24, r * 2, 2);
     // The dial between the halves; it turns with the time.
     c.fillStyle = '#fffaf0';
@@ -523,33 +594,7 @@ export class View {
     c.restore();
     if (this.crown) {
       const drop = Math.max(0, 1 - this.crown / 18);
-      c.translate(0, -r * 1.16 - drop * drop * 3);
-      c.fillStyle = '#ffd36b';
-      c.strokeStyle = '#d59413';
-      c.lineWidth = 0.06;
-      c.lineJoin = 'round';
-      poly(
-        c,
-        -0.6,
-        0.12,
-        -0.72,
-        -0.62,
-        -0.32,
-        -0.24,
-        0,
-        -0.8,
-        0.32,
-        -0.24,
-        0.72,
-        -0.62,
-        0.6,
-        0.12
-      );
-      c.fill();
-      c.stroke();
-      c.fillStyle = '#d8402f';
-      circle(c, 0, -0.12, 0.11);
-      c.fill();
+      crown(c, 0, 0.12 - r * 1.16 - drop * drop * 3, 0.6);
     }
     c.restore();
   }

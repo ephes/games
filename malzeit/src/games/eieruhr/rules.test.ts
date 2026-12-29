@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { type Facts, grade, Trainer } from '../../core/tasks.ts';
-import { friend, friendsOf, KINDS, missing, nameOf } from './brood.ts';
+import {
+  cracksOf,
+  dozens,
+  friend,
+  friendsOf,
+  KINDS,
+  missing,
+  nameOf,
+  sizeOf,
+  startOf
+} from './brood.ts';
 import { readProgress } from './index.ts';
 import { Exam, LOOK, SECONDS, Sprint } from './quiz.ts';
 import { seeded } from '../../../tests/seeded.ts';
@@ -35,6 +45,7 @@ describe('100 seconds', () => {
     s.step(1);
     const { task } = s;
     expect(s.answer(task.result + 1)).toBe(false);
+    expect(s.given).toBe(task.result + 1);
     expect(facts[task.key]).toMatchObject({ right: 0, wrong: 1 });
     // Nothing typed in between counts.
     expect(s.answer(task.result)).toBeNull();
@@ -44,6 +55,21 @@ describe('100 seconds', () => {
     s.step(0.2);
     expect(s.look).toBe(0);
     expect(s.task).not.toBe(task);
+  });
+});
+
+describe('a hatching', () => {
+  it('stops the clock, but answers go on counting', () => {
+    const s = new Sprint(trainer());
+    s.step(1);
+    s.hold(1.5);
+    for (let t = 0; t < 1.45; t += 0.1) s.step(0.1);
+    expect(s.left).toBeCloseTo(SECONDS - 1);
+    expect(s.answer(s.task.result)).toBe(true);
+    s.step(0.1);
+    s.step(0.1);
+    expect(s.held).toBe(false);
+    expect(s.left).toBeLessThan(SECONDS - 1);
   });
 });
 
@@ -80,24 +106,38 @@ describe('table exam', () => {
 });
 
 describe('what hatches', () => {
-  it('opens a big egg with every tenth chick', () => {
-    expect([0, 9, 10, 19, 20, 134].map(friendsOf)).toEqual([0, 0, 1, 1, 2, 13]);
-    expect([0, 1, 9, 10, 34].map(missing)).toEqual([10, 9, 1, 10, 6]);
+  it('opens the first egg after five chicks, then every tenth', () => {
+    expect([0, 4, 5, 14, 15, 24, 25].map(friendsOf)).toEqual([
+      0, 0, 1, 1, 2, 2, 3
+    ]);
+    expect([0, 4, 5, 14, 15].map(missing)).toEqual([5, 1, 10, 1, 10]);
+    expect([0, 1, 2].map(sizeOf)).toEqual([5, 10, 10]);
+    for (let n = 0; n < 60; n++) {
+      expect(friendsOf(startOf(n))).toBe(n);
+      expect(cracksOf(startOf(n))).toBe(0);
+      expect(cracksOf(startOf(n + 1) - 1)).toBeGreaterThanOrEqual(8);
+    }
   });
 
-  it('brings every kind once before one comes back with a hat', () => {
+  it('brings all twelve before they come back in a new outfit', () => {
     const first = KINDS.map((_, n) => friend(n));
     expect(new Set(first.map(f => f.kind)).size).toBe(KINDS.length);
-    expect(first.some(f => f.hat)).toBe(false);
-    expect(friend(KINDS.length)).toEqual({ kind: 0, hat: true });
-    expect(nameOf(0)).toBe('Ein Pinguin');
-    expect(nameOf(KINDS.length)).toBe('Ein Pinguin mit Hut');
+    expect(first.every(f => f.outfit === 0)).toBe(true);
+    expect([0, 12, 24, 36, 480].map(nameOf)).toEqual([
+      'Ein Pinguin',
+      'Ein Pinguin mit Hut',
+      'Ein Pinguin mit Brille',
+      'Ein Pinguin mit Krone',
+      'Ein Pinguin mit Krone'
+    ]);
+    expect([11, 12, 24, 480].map(dozens)).toEqual([0, 1, 2, 3]);
   });
 
-  it('rewards slow children too: a table alone fills an egg', () => {
+  it('rewards slow children too: a table alone opens an egg', () => {
     const e = new Exam(7, 10, trainer(), seeded(2));
     while (!e.done) e.answer(e.task.result);
-    expect(friendsOf(e.right)).toBe(1);
+    for (let chicks = 0; chicks < 40; chicks++)
+      expect(friendsOf(chicks + e.right)).toBeGreaterThan(friendsOf(chicks));
   });
 });
 
