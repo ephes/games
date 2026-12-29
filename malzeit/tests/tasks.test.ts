@@ -135,6 +135,20 @@ describe('answers to choose from', () => {
         }
   });
 
+  it('are never so far off that they give the right one away', () => {
+    const rnd = seeded(6);
+    for (let a = 1; a <= 12; a++)
+      for (let b = 1; b <= 12; b++)
+        for (let i = 0; i < 20; i++) {
+          const result = a * b;
+          const t: Task = { a, b, result, key: factKey(a, b) };
+          for (const v of choices(t, 4, rnd))
+            expect(Math.abs(v - result)).toBeLessThanOrEqual(
+              Math.max(a, b, 4, result / 2)
+            );
+        }
+  });
+
   it('puts the right one everywhere', () => {
     const rnd = seeded(8);
     const at = [0, 0, 0];
