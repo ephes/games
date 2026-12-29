@@ -3,7 +3,7 @@
 use super::{
     fx::Fx,
     light::LightList,
-    painter::{Painter, Tex, z},
+    painter::{MEDIUM, Painter, Tex, z},
     play::Session,
     save::Save,
 };
@@ -215,7 +215,7 @@ pub fn level_scene(
         })),
         Transform::from_xyz(0.0, 0.0, z::TILES),
     ));
-    let font: Handle<Font> = assets.load("fonts/PixelifySans-Medium.ttf");
+    let font: Handle<Font> = assets.load(MEDIUM);
     for spawn in &level.spawns {
         let Kind::Sign { de, en } = &spawn.kind else {
             continue;

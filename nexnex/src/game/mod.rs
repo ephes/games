@@ -83,6 +83,8 @@ pub fn run(options: Options) {
     .add_message::<audio::Beep>()
     .init_state::<Screen>()
     .insert_resource(Time::<Fixed>::from_hz(nexnex::sim::TICKS as f64))
+    // The same as the page around it, until the first level sets the sky.
+    .insert_resource(ClearColor(Color::srgb_u8(0x0b, 0x0d, 0x1e)))
     .insert_resource(options.clone())
     .insert_resource(save::Save::load())
     .insert_resource(play::Levels::load())
@@ -101,7 +103,10 @@ pub fn run(options: Options) {
         Startup,
         (painter::load, light::setup, view::setup, audio::load),
     )
-    .add_systems(PreUpdate, play::read_input.after(bevy::input::InputSystems))
+    .add_systems(
+        PreUpdate,
+        (play::pause_when_away, play::read_input).after(bevy::input::InputSystems),
+    )
     .add_systems(
         FixedUpdate,
         play::step.run_if(resource_exists::<play::Session>),
@@ -111,7 +116,7 @@ pub fn run(options: Options) {
         (
             (
                 painter::measure,
-                ui::start.run_if(in_state(Screen::Loading)),
+                (ui::start, ui::trouble).run_if(in_state(Screen::Loading)),
                 ui::navigate,
                 ui::refresh,
             )

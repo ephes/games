@@ -28,7 +28,8 @@ lights through the night forest and the ruins down to the embers.
 - Each thing swaps once, then its glow is gone until you have stood on the
   ground.
   In the air you therefore need a *different* thing for every hop.
-- Lanterns drift home after a few seconds, lost crates and enemies come back.
+- Lanterns drift home after a few seconds. Crates and enemies stay where they
+  end up; only when destroyed do they come back to where they started.
   Whatever goes wrong, the last lamp is one key press (R) away.
 
 ## Colours are a language
@@ -44,7 +45,7 @@ The controls follow what well-loved platformers do. Numbers are in
 | --- | --- |
 | Jump still works after leaving a ledge (coyote time) | 6 ticks |
 | Jump or swap pressed a little early still counts | 7 ticks |
-| Holding jump goes higher | 21 to 59 px |
+| Holding jump goes higher | 23 to 58 px |
 | Half gravity at the top of a held jump | below 40 px/s |
 | Head slips around corners, feet are lifted onto ledges | 5 px, 3 px |
 | Spikes hurt only where they are drawn, and a bit less | |
@@ -56,8 +57,8 @@ landing, and stops at the edges of the level.
 ## Levels
 
 Each level has one new idea and four steps: meet it safely, use it, meet it with
-a twist, then a proud finish. Three stars in every level but the last fight are for the
-curious.
+a twist, then a proud finish. Three stars in every level but the last fight are
+for the curious.
 
 | # | Level | Place | New |
 | --- | --- | --- | --- |

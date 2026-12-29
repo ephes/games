@@ -7,7 +7,7 @@ use nexnex::{
 
 /// Builds a level from text: `#` wall, `G` glass, `^` spikes, `X` lock,
 /// `P` player, `L` lantern, `B` crate, `w` walker, `E` exit, `p` plate and
-/// `d` door with the same link, `S` a shooter to the right.
+/// `d` door with the same link, `S` a shooter to the right, `K` the Snuffer.
 fn room(rows: &[&str]) -> Level {
     let (w, h) = (rows[0].len() as i32, rows.len() as i32);
     let mut tiles = Vec::new();
@@ -34,14 +34,17 @@ fn room(rows: &[&str]) -> Level {
                     period: 60,
                     offset: 0,
                 },
+                'K' => Kind::Boss,
                 _ => continue,
             };
+            // The Snuffer is as big as in the game and stands on its cell.
+            let (w, h) = if c == 'K' { (48, 40) } else { (TILE, TILE) };
             spawns.push(Spawn {
                 kind,
                 x: x as i32 * TILE,
-                y: y as i32 * TILE,
-                w: TILE,
-                h: TILE,
+                y: (y as i32 + 1) * TILE - h,
+                w,
+                h,
             });
         }
     }
@@ -198,4 +201,87 @@ fn spikes_kill_and_the_player_returns() {
     assert!(events.iter().any(|e| matches!(e, Event::Die(..))));
     hold(&mut world, 0, 60);
     assert_eq!((world.deaths, world.player.body.rect), (1, start));
+}
+
+/// Waits without moving until the player dies, or for this many ticks.
+fn survives(world: &mut World, ticks: usize) -> bool {
+    (0..ticks).all(|_| {
+        hold(world, 0, 1);
+        world.deaths == 0
+    })
+}
+
+#[test]
+fn walkers_hurt() {
+    let level = room(&[EMPTY, EMPTY, ".P......w...........", FLOOR]);
+    assert!(!survives(&mut World::new(&level), 300));
+    let level = room(&[EMPTY, EMPTY, ".P..#...w...........", FLOOR]);
+    assert!(survives(&mut World::new(&level), 300));
+}
+
+#[test]
+fn sparks_hurt() {
+    let level = room(&[EMPTY, EMPTY, "S.......P...........", FLOOR]);
+    assert!(!survives(&mut World::new(&level), 200));
+    let level = room(&[EMPTY, EMPTY, "S...#...P...........", FLOOR]);
+    assert!(survives(&mut World::new(&level), 200));
+}
+
+#[test]
+fn the_snuffer_hurts_once_awake() {
+    let level = room(&[EMPTY, EMPTY, EMPTY, ".P........K.........", FLOOR]);
+    let mut world = World::new(&level);
+    assert!(survives(&mut world, 300), "asleep until the player moves");
+    hold(&mut world, Input::LEFT, 1);
+    assert!(!survives(&mut world, 600));
+}
+
+#[test]
+fn beating_the_snuffer_cannot_be_undone() {
+    let level = room(&[EMPTY, EMPTY, EMPTY, ".P........K.........", FLOOR]);
+    let mut world = World::new(&level);
+    world.boss.as_mut().unwrap().hp = 0;
+    assert!(!world.restart());
+    world.boss.as_mut().unwrap().hp = 1;
+    assert!(world.restart());
+}
+
+#[test]
+fn the_dark_rises_and_swallows() {
+    let mut level = room(&[EMPTY, EMPTY, ".P..................", FLOOR]);
+    level.dark_speed = 60.0;
+    let mut world = World::new(&level);
+    let start = world.dark_y.unwrap();
+    assert!(survives(&mut world, 300));
+    assert_eq!(world.dark_y, Some(start), "waits for the first step");
+    hold(&mut world, Input::RIGHT, 1);
+    hold(&mut world, 0, 30);
+    assert!(world.dark_y.unwrap() < start - 20.0 && world.deaths == 0);
+    assert!(!survives(&mut world, 200));
+}
+
+/// Pixels gained by holding jump for this many ticks.
+fn jump(ticks: usize) -> i32 {
+    let level = room(&[
+        EMPTY,
+        EMPTY,
+        EMPTY,
+        EMPTY,
+        EMPTY,
+        ".P..................",
+        FLOOR,
+    ]);
+    let mut world = World::new(&level);
+    let start = world.player.body.rect.y;
+    let mut top = start;
+    for i in 0..90 {
+        hold(&mut world, if i < ticks { Input::JUMP } else { 0 }, 1);
+        top = top.min(world.player.body.rect.y);
+    }
+    start - top
+}
+
+#[test]
+fn jumps_are_as_high_as_the_docs_say() {
+    assert_eq!((jump(1), jump(90)), (23, 58));
 }

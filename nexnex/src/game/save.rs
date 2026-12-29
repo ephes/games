@@ -53,8 +53,8 @@ impl Save {
         match serde_json::from_str(&text) {
             Ok(save) => Some(save),
             Err(error) => {
-                warn!("Saved progress could not be read, keeping a copy: {error}");
-                keep_aside(&text);
+                warn!("Saved progress could not be read, putting it aside: {error}");
+                keep_aside();
                 None
             }
         }
@@ -130,7 +130,10 @@ impl Save {
 #[cfg(not(target_arch = "wasm32"))]
 mod store {
     use bevy::log::warn;
-    use std::path::PathBuf;
+    use std::{
+        io::ErrorKind,
+        path::{Path, PathBuf},
+    };
 
     fn path() -> Option<PathBuf> {
         if let Some(path) = std::env::var_os("NEXNEX_SAVE") {
@@ -148,27 +151,57 @@ mod store {
     }
 
     pub fn read() -> Option<String> {
-        std::fs::read_to_string(path()?).ok()
+        read_from(&path()?)
+    }
+
+    pub(super) fn read_from(path: &Path) -> Option<String> {
+        match std::fs::read_to_string(path) {
+            Ok(text) => Some(text),
+            Err(error) if error.kind() == ErrorKind::NotFound => None,
+            Err(error) => {
+                warn!("{} could not be read: {error}", path.display());
+                None
+            }
+        }
     }
 
     pub fn write(text: &str) {
-        let Some(path) = path() else { return };
+        if let Some(path) = path() {
+            write_to(&path, text);
+        }
+    }
+
+    pub(super) fn write_to(path: &Path, text: &str) {
+        // It may be damaged or only locked for now: never write over it.
+        if path.is_file() && std::fs::read_to_string(path).is_err() {
+            rename_broken(path);
+        }
         // Write next to the old file first, so a crash never loses it.
         let fresh = path.with_extension("new");
         let result = path
             .parent()
             .map_or(Ok(()), std::fs::create_dir_all)
             .and_then(|()| std::fs::write(&fresh, text))
-            .and_then(|()| std::fs::rename(&fresh, &path));
+            .and_then(|()| std::fs::rename(&fresh, path));
         if let Err(error) = result {
             warn!("Progress could not be saved to {}: {error}", path.display());
         }
     }
 
-    /// A file that cannot be read is not lost when the next one is written.
-    pub fn keep_aside(text: &str) {
+    pub fn keep_aside() {
         if let Some(path) = path() {
-            let _ = std::fs::write(path.with_extension("broken"), text);
+            rename_broken(&path);
+        }
+    }
+
+    /// A file that cannot be read is not lost when the next one is written,
+    /// and neither are those put aside before.
+    fn rename_broken(path: &Path) {
+        let free = (1..)
+            .map(|n| path.with_extension(format!("broken-{n}")))
+            .find(|p| !p.exists());
+        if let Some(Err(error)) = free.map(|p| std::fs::rename(path, p)) {
+            warn!("{} could not be put aside: {error}", path.display());
         }
     }
 
@@ -199,9 +232,17 @@ mod store {
         }
     }
 
-    pub fn keep_aside(text: &str) {
-        if let Some(storage) = storage() {
-            let _ = storage.set_item("nexnex-save-broken", text);
+    /// Progress that cannot be read is not lost when it is written again.
+    pub fn keep_aside() {
+        let Some(storage) = storage() else { return };
+        let taken = |key: &String| matches!(storage.get_item(key), Ok(Some(_)));
+        let free = (1..)
+            .map(|n| format!("{KEY}-broken-{n}"))
+            .find(|k| !taken(k));
+        if let (Some(key), Ok(Some(text))) = (free, storage.get_item(KEY))
+            && storage.set_item(&key, &text).is_ok()
+        {
+            let _ = storage.remove_item(KEY);
         }
     }
 
@@ -259,5 +300,27 @@ mod tests {
         let save: Save = serde_json::from_str(r#"{"levels":{"a":{"done":true}}}"#).unwrap();
         assert!(save.best("a").done);
         assert_eq!(save.sound, 8);
+    }
+
+    #[test]
+    fn puts_unreadable_files_aside() {
+        let dir = std::env::temp_dir().join(format!("nexnex-save-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("save.json");
+        assert_eq!(store::read_from(&path), None);
+        for (n, bytes) in [(1, b"\xff\xfe one"), (2, b"\xff\xfe two")] {
+            std::fs::write(&path, bytes).unwrap();
+            assert_eq!(store::read_from(&path), None);
+            store::write_to(&path, "{}");
+            assert_eq!(store::read_from(&path).as_deref(), Some("{}"));
+            let kept = std::fs::read(dir.join(format!("save.broken-{n}"))).unwrap();
+            assert_eq!(kept, bytes);
+        }
+        // A folder named by mistake stays where it is.
+        assert_eq!(store::read_from(&dir), None);
+        store::write_to(&dir, "{}");
+        assert!(dir.is_dir() && path.is_file());
+        std::fs::remove_dir_all(&dir).unwrap();
+        let _ = std::fs::remove_file(dir.with_extension("new"));
     }
 }
