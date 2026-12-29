@@ -85,6 +85,7 @@ const TYPES = {
   '.css': 'text/css',
   '.svg': 'image/svg+xml',
   '.jpg': 'image/jpeg',
+  '.mp4': 'video/mp4',
   '.png': 'image/png',
   '.woff2': 'font/woff2',
   '.wasm': 'application/wasm'
@@ -148,6 +149,14 @@ async function check(base) {
       all.map(a => a.getAttribute('href').replace('./', ''))
     ))
   );
+  // Chromium from Playwright cannot play H.264, so only the files are checked.
+  const films = await page.$$eval('[data-film]', all =>
+    all.map(b => b.dataset.film)
+  );
+  for (const file of films.flatMap(f => [`films/${f}.mp4`, `films/${f}.jpg`])) {
+    const answer = await context.request.head(base + file);
+    if (!answer.ok()) wrong.push(`${file}: ${answer.status()}`);
+  }
   await context.close();
   const starts = GAMES.flatMap(g => g.start.map(s => `${g.name}/${s}`));
   for (const s of starts)

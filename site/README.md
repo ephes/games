@@ -21,7 +21,9 @@ so an older page can be brought back from there.
 2. Add it to `GAMES` in `publish.mjs`.
 3. Add an `<article>` in `page/index.html` in the game's own look: what it is, how it
    is played, what it needs, a picture and a link. Pictures go to
-   `page/shots/`.
+   `page/shots/`. A film is optional: `page/films/<name>.mp4`
+   (H.264 and AAC, 720 x 1280, under 9 MB) with a picture `<name>.jpg`, and a
+   button with `data-film="<name>"`. It loads only when someone wants to see it.
 
 A game goes public only after its owner has played it and said so.
 
