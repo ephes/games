@@ -219,6 +219,26 @@ describe('Krümelklau', () => {
     expect(raid.caught).toBe(0);
   });
 
+  it('gives time to read every task while the cat is carried', () => {
+    for (const ants of [3, 11, 18, 30]) {
+      const { raid } = start(0, 5);
+      Object.assign(raid, { phase: 'carry', open: false, ants, x: 10, y: 5.8 });
+      raid.biscuits = [];
+      for (let k = 0; k < TREATS; k++) {
+        // Straight down the middle, never letting go, whatever lies there.
+        raid.aim = { x: 10, y: 24 };
+        let shown = 0;
+        for (let n = 0; n < 900 && raid.treats === k; n++) {
+          if (raid.open && !raid.missed) shown++;
+          if (raid.open && raid.missed) grab(raid);
+          else raid.step();
+        }
+        expect(raid.treats).toBe(k + 1);
+        expect(shown, `${ants} ants, treat ${k}`).toBeGreaterThan(60 * 1.2);
+      }
+    }
+  });
+
   it('rewards bringing several at once', () => {
     const { raid } = start(0, 2);
     for (let i = 0; i < 3; i++) grab(raid);

@@ -101,6 +101,8 @@ function mount(root: HTMLElement, app: App): () => void {
   let hold = 0;
   /** Pictures until the result covers the party on the moon. */
   let party = 0;
+  /** Mistakes on the way, once the moon is reached and saved. */
+  let slips = -1;
   const touch = matchMedia('(pointer: coarse)').matches;
 
   const canvas = el('canvas', { 'aria-hidden': 'true' });
@@ -282,6 +284,7 @@ function mount(root: HTMLElement, app: App): () => void {
     view.jumpTo(climb);
     held.clear();
     state = 'play';
+    slips = -1;
     panel.replaceChildren();
     hud.hidden = false;
     climb.events = [];
@@ -298,6 +301,7 @@ function mount(root: HTMLElement, app: App): () => void {
 
   function pause(): void {
     if (state !== 'play') return;
+    const top = climb.floor === FLOORS;
     state = 'pause';
     audio.hush(true);
     const on = el(
@@ -313,10 +317,20 @@ function mount(root: HTMLElement, app: App): () => void {
         on,
         el(
           'button',
-          { type: 'button', class: 'quiet', onclick: () => title() },
+          {
+            type: 'button',
+            class: 'quiet',
+            onclick: () => (top ? end() : title())
+          },
           'Aufhören'
         ),
-        el('p', { class: 'help' }, `Etage ${climb.floor} ist gespeichert.`)
+        el(
+          'p',
+          { class: 'help' },
+          top
+            ? 'Alle Etagen sind geschafft.'
+            : `Etage ${climb.floor} ist gespeichert.`
+        )
       )
     );
     on.focus();
@@ -328,11 +342,11 @@ function mount(root: HTMLElement, app: App): () => void {
     panel.replaceChildren();
   }
 
-  function end(): void {
-    state = 'end';
-    party = 0;
+  /** Saves a finished climb, once, however the child leaves it. */
+  function arrive(): void {
+    if (slips >= 0 || state === 'title' || climb.floor < FLOORS) return;
     const { mistakes, from } = progress;
-    const { crew } = climb;
+    slips = mistakes;
     save(p => {
       p.moons++;
       // Only a way that began in the pot can be the best.
@@ -342,6 +356,14 @@ function mount(root: HTMLElement, app: App): () => void {
       p.crew = [];
       p.jar = 0;
     });
+  }
+
+  function end(): void {
+    arrive();
+    state = 'end';
+    party = 0;
+    hud.hidden = true;
+    const { crew } = climb;
     const lack = lacking();
     const again = el(
       'button',
@@ -370,7 +392,7 @@ function mount(root: HTMLElement, app: App): () => void {
             'div',
             {},
             el('dt', {}, 'Danebengehüpft'),
-            el('dd', {}, `${mistakes} Mal`)
+            el('dd', {}, `${slips} Mal`)
           ),
           el(
             'div',
@@ -496,6 +518,7 @@ function mount(root: HTMLElement, app: App): () => void {
           askNow();
           break;
         case 'moon':
+          arrive();
           state = 'end';
           party = 170;
           hud.hidden = true;
@@ -513,6 +536,7 @@ function mount(root: HTMLElement, app: App): () => void {
     if (e.code === 'Escape' || e.code === 'KeyP') {
       if (state === 'play') pause();
       else if (state === 'pause') resume();
+      else if (party) end();
       else if (e.code === 'Escape') app.exit();
       return;
     }
@@ -592,6 +616,7 @@ function mount(root: HTMLElement, app: App): () => void {
     Object.assign(window, { popcorn: { climb: () => climb, view } });
 
   return () => {
+    arrive();
     stop();
     unfit();
     unbook();

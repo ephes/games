@@ -5,7 +5,7 @@ import { saved } from '../../../tools/play.ts';
 export async function play(p: Page): Promise<string> {
   await p.locator('.go').first().click();
   await p.evaluate(`(() => {
-      for (let n = 0; n < 60 * 300 && !document.querySelector('.panel'); n++) {
+      for (let n = 0; n < 60 * 300 && !popcorn.climb().done; n++) {
         const c = popcorn.climb();
         if (c.flying) c.aim = c.candy.find(s => !s.gone && s.y > c.y)?.x ?? 5;
         else if (!c.picked) {
@@ -15,6 +15,13 @@ export async function play(p: Page): Promise<string> {
         pump(1);
       }
     })()`);
+  // The moon counts at once, also for a child that leaves during the party.
+  const width = p.viewportSize()!.width;
+  if (width > 1000) await p.evaluate(`pump(60 * 4)`);
+  else if (width > 500) await p.keyboard.press('Escape');
+  else await p.evaluate(`location.hash = ''`);
+  if (width > 500) await p.getByText('Du bist auf dem Mond!').waitFor();
+  else await p.locator('#app.overview').waitFor();
   const s = (await saved(p, 'popcorn')) as
     { moons?: number; friends?: number[] } | undefined;
   if (s?.moons !== 1) return 'did not reach the moon';

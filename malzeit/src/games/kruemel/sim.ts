@@ -30,6 +30,8 @@ const BREATH = 7;
 const MUNCH = 1.5;
 /** Metres a second on the way back to its cushion. */
 const STROLL = 5;
+/** Seconds the ants wait with the cushion so that a new task can be read. */
+const READ = 0.8;
 /** Biscuits that keep the cat asleep while it is carried away. */
 export const TREATS = 3;
 const LANES = [4, 10, 16];
@@ -411,6 +413,15 @@ export class Raid {
     this.tumble(b);
   }
 
+  /** The carried cat chews, or a new task has only just come. */
+  private get chewing(): boolean {
+    return (
+      this.phase === 'carry' &&
+      this.treats < TREATS &&
+      (!this.open || this.time - this.since < READ)
+    );
+  }
+
   /** Metres a second. */
   get pace(): number {
     if (this.phase === 'carry') return Math.min(5, 3.4 + this.ants * 0.08);
@@ -431,7 +442,8 @@ export class Raid {
       len > 0.01 &&
       this.dizzy <= 0 &&
       this.phase !== 'lift' &&
-      this.phase !== 'parade';
+      this.phase !== 'parade' &&
+      !this.chewing;
     if (!this.moving) return;
     const v = this.pace * DT;
     this.x += (dx / len) * Math.min(v, this.aim ? len : v);
@@ -662,6 +674,7 @@ export class Raid {
     this.biscuits = [];
     this.wait = 0.9;
     if (this.phase === 'carry') {
+      this.wait = 0.6;
       this.treats++;
       this.events.push({ is: 'treat', count: this.treats });
       return;
