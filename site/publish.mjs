@@ -58,7 +58,10 @@ const parent = git('rev-parse', '--verify', `origin/${BRANCH}`);
 
 // Build
 rmSync(dist, { recursive: true, force: true });
-cpSync(join(site, 'page'), dist, { recursive: true });
+// Only what is committed or about to be, so no .DS_Store and the like.
+for (const file of git('ls-files', 'site/page').split('\n')) {
+  cpSync(join(root, file), join(dist, file.slice('site/page/'.length)));
+}
 cpSync(
   join(root, 'malzeit/assets/fonts/Fraunces.woff2'),
   join(dist, 'Fraunces.woff2')
@@ -154,9 +157,12 @@ async function check(base) {
       wrong.push(`overview: link to ${l}, which is not checked`);
   const drawn = () =>
     document.querySelector('canvas, button') ? '' : 'nothing to play';
+  // An unknown name after the # opens the overview of Malzeit! instead.
+  const opened = () =>
+    document.querySelector('#app.game canvas') ? '' : 'the game did not open';
   await Promise.all([
     ...[320, 390, 768, 1280].map(w => visit('', overview, w)),
-    ...starts.map(s => visit(s, drawn, 390)),
+    ...starts.map(s => visit(s, s.includes('#') ? opened : drawn, 390)),
     ...KEEP.map(k => visit(`${k}/`, drawn))
   ]);
   return wrong;
