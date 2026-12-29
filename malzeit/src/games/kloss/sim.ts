@@ -135,9 +135,11 @@ const DISHES: readonly (readonly Kind[])[][] = [
 ];
 /**
  * The way to the plates: `b` a bar that sounds, `p` puffs, `g` gummies, `e`
- * peas, always in all lanes, so that nothing gives the answer away.
+ * peas, `h` peas as high as a jump, always in all lanes, so that nothing gives
+ * the answer away. The high peas come second, since for a
+ * quick child who knows its tables the way is only two beats long.
  */
-const WAYS = ['bbbbee', 'g.g.bbbb', 'pppbbb', 'g.eebbbb', 'pbpbpbg.'];
+const WAYS = ['bh.bbb', 'ph.bbbb', 'eh.g.bb', 'bh.ppbb', 'ph.bbg.'];
 export interface Item {
   z: number;
   lane: Lane;
@@ -285,6 +287,10 @@ export class Run {
   }
   private get gravity(): number {
     return GRAVITY * (this.has('moon') ? FEATHER : 1);
+  }
+  /** How high a jump goes. */
+  get peak(): number {
+    return JUMP ** 2 / (2 * this.gravity);
   }
   /** As if thrown up by a jelly; lower at midnight, else it leaves the picture. */
   private get bounce(): number {
@@ -557,7 +563,8 @@ export class Run {
       if (what === 'b') {
         this.add('bar', z, 0);
         this.items.at(-1)!.look = TUNE[note++ % TUNE.length]!;
-      } else if (what !== '.')
+      } else if (what === 'h') this.arc(z);
+      else if (what !== '.')
         for (const l of LANES)
           this.add(
             what === 'p' ? 'puff' : what === 'g' ? 'gummy' : 'pea',
@@ -568,6 +575,18 @@ export class Run {
       at = 0;
       way = (way + 1 + this.int(WAYS.length - 1)) % WAYS.length;
     }
+  }
+
+  /** Peas along the top of a jump, out of reach for someone who only rolls. */
+  private arc(z: number): void {
+    for (const t of [-0.16, 0, 0.16])
+      for (const l of LANES)
+        this.add(
+          'pea',
+          z + this.pace * t,
+          l,
+          this.peak - (this.gravity / 2) * t * t
+        );
   }
 
   private goOn(z: number, piece: Piece | null): void {
@@ -591,15 +610,9 @@ export class Run {
     if (this.gate) this.gate.decided = this.time;
   }
 
-  /** Someone who has changed lanes since the task came has chosen a plate. */
-  get chosen(): boolean {
-    return !!this.gate && this.gate.decided > this.gate.since;
-  }
-
-  /** Jump; or roll at full speed to a plate that was chosen. */
+  /** Always a jump; only `take` rolls at full speed. */
   up(): void {
     if (this.over || this.lesson > 0) return;
-    if (this.chosen && this.take(this.lane)) return;
     if (this.y > this.floor) return;
     this.vy = this.giant ? STOMP : JUMP;
     this.flat = 0;

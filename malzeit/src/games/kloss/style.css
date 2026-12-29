@@ -150,3 +150,11 @@
     margin-right: 4px;
   }
 }
+/* Three digits next to the dumplings that are still to grow. */
+@media (max-width: 480px) {
+  .kloss .question.long {
+    padding-inline: 16px;
+    font-size: 10vw;
+    line-height: 1.5;
+  }
+}

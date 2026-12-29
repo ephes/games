@@ -79,6 +79,15 @@ export const THEMES: Theme[] = [
 /** Distance of the camera, near by and behind a giant. */
 const BACK = 5.6;
 const FAR = 9.2;
+/** How much of that an upright screen has no need for: there, a giant fills
+ * half the width and still shows both lanes beside it. */
+const NEARER = 2.2;
+/** Held sideways there is little height: while a task is open, the camera backs
+ * off and rises for a grown dumpling, so that it can jump below the plates. */
+const WIDER = 2.2;
+const HIGHER = 1.4;
+/** Nearer than this the plates are read already, or it is too late. */
+const READ = 22;
 /** How much higher it looks down on a giant, to see what lies ahead. */
 const HIGH = 2.6;
 /** Radius of the dumpling after 0, 1 and 2 right answers, and as a giant. */
@@ -134,6 +143,10 @@ interface Flying {
   size: number;
 }
 
+/** The place to touch for a jump, in parts of the picture. */
+const jumps = (x: number, y: number): boolean =>
+  x > 0.36 && x < 0.64 && y > 0.45;
+
 export class View {
   private w = 1;
   private h = 1;
@@ -141,6 +154,8 @@ export class View {
   private hy = 1;
   /** Height of the camera; higher on upright screens. */
   private cam = 3.5;
+  /** 0 for a screen held sideways, 1 for a phone held upright. */
+  private tall = 1;
   private wallpaper: HTMLCanvasElement | null = null;
   private wallpaperFor = '';
   private bits: Bit[] = [];
@@ -164,6 +179,10 @@ export class View {
   }[] = [];
   /** Where the plates of the open task are in the picture. */
   private plates: { x: number; y: number; r: number }[] = [];
+  /** Where the dumpling is in the picture. */
+  private ball = { x: 0, y: 0, r: 0 };
+  /** How much of a jump is drawn while there are numbers to read above. */
+  private leap = 1;
   /** 1 right after a change of the setting, fading to 0. */
   private fade = 0;
   private back = BACK;
@@ -186,6 +205,7 @@ export class View {
     this.h = h;
     this.f = Math.min(w * 0.9, h * 0.86);
     const tall = Math.min(1, Math.max(0, (h / w - 0.9) / 0.9));
+    this.tall = tall;
     this.cam = 3.5 + tall * 1.7;
     // Far plates reach a little above the horizon and stay clear of the task.
     this.hy = Math.max(
@@ -213,6 +233,25 @@ export class View {
     ];
   }
 
+  /**
+   * Height in the picture of something `y` above the table. A large dumpling
+   * would jump right in front of the numbers on the plates, above all on a
+   * phone held sideways, so it stays lower there.
+   */
+  private high(run: Run, y: number): number {
+    return run.floor + (y - run.floor) * this.leap;
+  }
+
+  /** The part of the highest jump that fits below the plates, sprig and all. */
+  private room(run: Run): number {
+    if (!run.gate || run.giant) return 1;
+    const ahead = Math.min(PLATES, Math.max(READ, run.gate.z - run.dist));
+    const plates = this.at(0, this.back + ahead, 0)[1];
+    const [, foot, s] = this.at(0, this.back, 0);
+    const free = (foot - plates) / s - 2.5 * this.r;
+    return Math.min(1, Math.max(0.2, free / run.peak));
+  }
+
   /** For a new run: nothing of the last one stays in the picture. */
   reset(run: Run): void {
     this.bits = [];
@@ -220,6 +259,7 @@ export class View {
     this.passed = [];
     this.fade = this.shake = this.cheer = this.coat = this.grow = 0;
     this.sprung = 9;
+    this.leap = 1;
     this.r = SIZES[Math.min(run.size, 2)]!;
     this.lastDist = run.dist;
   }
@@ -304,8 +344,18 @@ export class View {
     this.burst(run, x, 0.8, spill, 5);
     if (this.flying.length > 45) this.flying.splice(0, this.flying.length - 45);
   }
+  /** Is this place of the picture on the dumpling itself? */
+  touched(x: number, y: number): boolean {
+    // Not at its edge: beside a giant there is little room left to steer.
+    return (
+      Math.hypot(this.ball.x - x, this.ball.y - y) <
+      this.ball.r * (this.ball.r > this.w * 0.2 ? 0.55 : 0.8)
+    );
+  }
   /** Number of the plate at this place of the picture, or -1. */
   plateAt(x: number, y: number): number {
+    // The middle of the picture is for jumping, also when a plate gets there.
+    if (jumps(x / this.w, y / this.h) || this.touched(x, y)) return -1;
     // Fingers often land a little below what they mean.
     const far = this.plates.map(
       p => Math.hypot(p.x - x, (p.y - y) / (y > p.y ? 1.7 : 1)) / p.r
@@ -356,9 +406,16 @@ export class View {
     this.grow *= 0.84;
     this.r += this.grow;
     this.sprung += now;
-    const back = run.giant ? FAR : run.gate?.boost ? BACK * 1.15 : BACK;
+    this.leap += (this.room(run) - this.leap) * 0.12;
+    const wide = run.gate
+      ? (1 - this.tall) * ((SIZES[Math.min(run.size, 2)]! - SIZES[0]) / 0.52)
+      : 0;
+    const back = run.giant
+      ? FAR - this.tall * NEARER
+      : Math.max(run.gate?.boost ? BACK * 1.15 : 0, BACK + wide * WIDER);
     this.back += (back - this.back) * 0.06;
-    this.lift += ((run.giant ? HIGH : 0) - this.lift) * 0.06;
+    const lift = run.giant ? HIGH : wide * HIGHER;
+    this.lift += (lift - this.lift) * 0.06;
     this.roll += (run.dist - this.lastDist) / (this.r * 0.86);
     this.lastDist = run.dist;
     this.shake *= 0.88;
@@ -392,7 +449,7 @@ export class View {
       const [px, py, s] = this.at(run.x, this.back, run.x * 0.55);
       this.bits.push({
         x: px + (Math.random() - 0.5) * s * 1.1 * this.r,
-        y: py - (run.y + 1.8 * this.r) * s,
+        y: py - (this.high(run, run.y) + 1.8 * this.r) * s,
         vx: 0,
         vy: -s * 0.012,
         size: s * 0.13,
@@ -1024,10 +1081,21 @@ export class View {
               ? Math.max(0, 1 - Math.max(0, i.z - run.dist) / 5)
               : 0;
           const up = i.y ? 1 : this.risen(run, i.z);
-          put(x + (run.x - x) * pull, i.z, i.y + (run.y - i.y) * pull, () => {
-            c.scale(up, up);
-            t.pea(c, this.time, i.look);
-          });
+          // Peas to jump for hang above the dumpling, however large it is: its
+          // top reaches them in the picture when the rules have it get them.
+          const y =
+            run.gate && i.z < run.gate.z && i.y > 1
+              ? 2 * this.r + (i.y - 1.17) * this.leap
+              : i.y;
+          put(
+            x + (run.x - x) * pull,
+            i.z,
+            y + (this.high(run, run.y) - y) * pull,
+            () => {
+              c.scale(up, up);
+              t.pea(c, this.time, i.look);
+            }
+          );
           break;
         }
         default:
@@ -1042,34 +1110,6 @@ export class View {
     }
 
     const gate = run.gate;
-    // Someone who has chosen a lane sees arrows: full speed ahead.
-    if (gate && !gate.boost && run.chosen && run.clearAhead())
-      for (let k = 0; k < 3; k++) {
-        const on = Math.sin(this.time * 9 - k * 1.1);
-        put(run.lane * LANE, run.dist + 2.4 + k * 1.3, 0.02, () => {
-          c.globalAlpha *= 0.45 + on * 0.4;
-          c.fillStyle = '#ffd36b';
-          c.strokeStyle = 'rgba(58, 31, 61, 0.55)';
-          c.lineWidth = 0.05;
-          poly(
-            c,
-            -0.6,
-            0.1,
-            0,
-            -0.3,
-            0.6,
-            0.1,
-            0.6,
-            0.34,
-            0,
-            -0.06,
-            -0.6,
-            0.34
-          );
-          c.fill();
-          c.stroke();
-        });
-      }
     // Large and apart while still far away, so that they can be read as soon
     // as the task is there; they close in on their lanes.
     const far = gate ? Math.min(gate.z, run.dist + PLATES) : 0;
@@ -1137,6 +1177,12 @@ export class View {
         else t.cup(c, f.item.look);
       });
 
+    const [bx, by, bs] = this.at(run.x, this.back, camX);
+    this.ball = {
+      x: bx,
+      y: by - (this.high(run, run.y) + this.r) * bs,
+      r: this.r * bs
+    };
     put(run.x, run.dist, 0, () => this.player(c, run));
     list.sort((a, b) => b.z - a.z);
     for (const l of list) l.draw();
@@ -1171,7 +1217,7 @@ export class View {
       Math.sin(this.time * 34) > 0.45
     )
       c.globalAlpha = 0.45;
-    c.translate(0, -run.y);
+    c.translate(0, -this.high(run, run.y));
     // A ring of light, each time it grows.
     if (this.cheer > 0 && run.size > 0 && !this.calm) {
       c.strokeStyle = `rgba(255, 225, 120, ${this.cheer})`;

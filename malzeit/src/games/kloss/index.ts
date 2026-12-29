@@ -135,6 +135,7 @@ function mount(root: HTMLElement, app: App): () => void {
     progress = store.update('kloss', readProgress, edit);
   };
 
+  const touch = matchMedia('(pointer: coarse)').matches;
   const view = new View(skinOf(progress.skin));
   view.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let run = dream();
@@ -240,7 +241,9 @@ function mount(root: HTMLElement, app: App): () => void {
 
   function ask(text: string, look = ''): void {
     question.textContent = text;
-    question.className = `question ${text ? 'show' : ''} ${look}`;
+    // As long as "10 · 5 = 50" it would touch the dumplings at the side.
+    const long = text.length > 10 ? 'long' : '';
+    question.className = `question ${text ? 'show' : ''} ${look} ${long}`;
   }
 
   // --- Screens ---------------------------------------------------------------
@@ -368,12 +371,12 @@ function mount(root: HTMLElement, app: App): () => void {
         el(
           'p',
           { class: 'help touchonly' },
-          'Wische nach links und rechts. Hoch zum Springen, runter zum Plattmachen.'
+          'Wische zur Seite, hoch und runter. Vollgas: Tipp auf den Teller!'
         ),
         el(
           'p',
           { class: 'help keysonly' },
-          'Pfeiltasten: links, rechts, hoch zum Springen, runter zum Plattmachen.'
+          'Pfeiltasten: zur Seite, springen, platt machen. Vollgas zum Teller: 1, 2 oder 3.'
         ),
         el(
           'button',
@@ -409,7 +412,10 @@ function mount(root: HTMLElement, app: App): () => void {
     hud.hidden = false;
     ask('');
     measure();
-    say(welcome(run.table));
+    // First of all how to steer, before anything stands in the way.
+    if (known.size) say(welcome(run.table));
+    else say(touch ? '← → Wische zur Seite!' : '← → Roll zur Seite!', 2100);
+    known.add('steer');
     hudNow();
     (document.activeElement as HTMLElement | null)?.blur();
   }
@@ -552,12 +558,10 @@ function mount(root: HTMLElement, app: App): () => void {
         return '← → Weich dem Apfel aus!';
       case 'cake':
         return i.ramp ? 'Über das Brett geht es auf den Kuchen!' : '';
+      case 'block':
+        return '← → Weich aus!';
       default:
-        // Only a wall in all lanes needs a word.
-        return run.has('moon') &&
-          run.items.filter(o => o.z === i.z && o.kind === 'block').length === 3
-          ? '↑ Federleicht! Flieg drüber!'
-          : '';
+        return '';
     }
   }
   function explain(): void {
@@ -583,7 +587,7 @@ function mount(root: HTMLElement, app: App): () => void {
           audio.pop();
           if (run.solved === 0 && trainer.wrong === 0)
             say(
-              matchMedia('(pointer: coarse)').matches
+              touch
                 ? 'Tippe auf den richtigen Teller oder roll hin!'
                 : 'Roll zum Teller mit dem richtigen Ergebnis!',
               3500
@@ -591,7 +595,7 @@ function mount(root: HTMLElement, app: App): () => void {
           else if (run.size === GROW - 1) say('Nur noch eine richtige!', 2500);
           else if (run.solved === 1)
             say(
-              matchMedia('(pointer: coarse)').matches
+              touch
                 ? 'Weißt du es schon? Tipp auf den Teller!'
                 : 'Weißt du es schon? 1, 2 oder 3 heißt Vollgas!',
               3000
@@ -766,7 +770,9 @@ function mount(root: HTMLElement, app: App): () => void {
     if (document.hidden && (state === 'play' || state === 'pause')) bank();
   });
   const unswipe = swipes(root, move, (x, y) => {
-    const n = view.plateAt(x * size[0], y * size[1]);
+    const [px, py] = [x * size[0], y * size[1]];
+    if (view.touched(px, py)) return move('up');
+    const n = view.plateAt(px, py);
     if (state === 'play' && n >= 0 && run.take((n - 1) as Lane)) return;
     move(x < 0.36 ? 'left' : x > 0.64 ? 'right' : 'up');
   });

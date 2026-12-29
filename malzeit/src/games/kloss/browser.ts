@@ -1,8 +1,50 @@
 import type { Page } from 'playwright';
 
+/**
+ * While a task is open: to the side, then up, then a touch in the middle. All
+ * that only steers and jumps; full speed needs a touch on a plate.
+ */
+async function hops(p: Page): Promise<string> {
+  await p.evaluate(
+    `for (let i = 0; i < 1500 && !kloss.run().gate; i++) { kloss.run().safe = 1; pump(1); } pump(2)`
+  );
+  const { width, height } = p.viewportSize()!;
+  const [x, y] = [width / 2, height * 0.6];
+  const swipe = async (dx: number, dy: number): Promise<void> => {
+    await p.mouse.move(x, y);
+    await p.mouse.down();
+    await p.mouse.move(x + dx, y + dy, { steps: 4 });
+    await p.mouse.up();
+  };
+  const state = (): Promise<[number, boolean, boolean]> =>
+    p.evaluate(
+      `(() => { pump(6); const r = kloss.run(), s = [r.lane, r.y > 0, !!r.gate?.boost]; pump(50); return s; })()`
+    );
+  await swipe(60, 0);
+  await swipe(0, -60);
+  let [lane, up, boost] = await state();
+  if (lane !== 1 || !up || boost)
+    return `a swipe up after one to the side: lane ${lane}, jump ${up}, full speed ${boost}`;
+  // Again and again until the plates are there: one of them comes by.
+  for (let n = 1; ; n++) {
+    await p.mouse.click(width / 2, height / 2);
+    [lane, up, boost] = await state();
+    if (boost) return `touch ${n} in the middle: full speed`;
+    if (await p.evaluate<boolean>(`!kloss.run().gate`)) {
+      // Whatever that plate said, the counting starts now.
+      await p.evaluate(`kloss.run().size = 0; pump(60 * 4)`);
+      return n > 3 ? '' : 'the plates came too early to try';
+    }
+    if (lane !== 1 || !up)
+      return `touch ${n} in the middle: lane ${lane}, jump ${up}`;
+  }
+}
+
 /** Played by `npm run test:browser`; returns what went wrong, or ''. */
 export async function play(p: Page): Promise<string> {
   await p.locator('.go').first().click();
+  const wrong = await hops(p);
+  if (wrong) return wrong;
   // Three right plates, each touched where it is seen, make a giant.
   for (let n = 1; n <= 3; n++) {
     await p.evaluate(

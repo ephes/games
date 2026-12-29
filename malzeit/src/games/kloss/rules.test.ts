@@ -218,18 +218,48 @@ describe('Rolle, Kloß!', () => {
     expect(wait(true)).toBeLessThan(wait(false) * 0.6);
   });
 
-  it('only jumps when up is pressed before a plate was chosen', () => {
+  it('only jumps when up is pressed, also after a change of lanes', () => {
     const { run } = start('gemuetlich', 6);
     until(run, () => run.gate !== null);
     const g = run.gate!;
-    run.up();
-    expect(g.boost).toBe(false);
-    expect(run.vy).toBeGreaterThan(0);
-    until(run, () => run.y > 0);
-    until(run, () => run.y === 0);
-    run.steer(run.lane === 1 ? -1 : 1);
-    run.up();
-    expect(g.boost).toBe(true);
+    for (const by of [0, 1, -1, -1] as const) {
+      if (by) run.steer(by);
+      const { lane } = run;
+      run.up();
+      expect(run.vy).toBeGreaterThan(0);
+      until(run, () => run.y > 0);
+      until(run, () => run.y === 0);
+      expect(g.boost).toBe(false);
+      expect(run.lane).toBe(lane);
+      expect(run.gate).toBe(g);
+    }
+    expect(run.events.some(e => e.is === 'boost')).toBe(false);
+  });
+
+  it('hangs peas on the way to the plates that only a jump can reach', () => {
+    // At noon and at midnight, when a jump goes higher.
+    for (const stage of [0, 3])
+      for (const jumps of [false, true]) {
+        const { run } = start('gemuetlich', 8);
+        run.stage = stage;
+        run.table = TABLES[stage]!;
+        run.items = [];
+        run['ask']();
+        const above = run.items.filter(
+          i => i.kind === 'pea' && i.y > 1 && i.z < run.gate!.z
+        );
+        const [first] = above;
+        run.items = above.filter(i => i.z < first!.z + run.pace * 0.4);
+        expect(run.items).toHaveLength(9);
+        const middle = first!.z + run.pace * 0.16;
+        // It takes half a jump to get to the top.
+        const early = (run.peak / 9.2) * 2;
+        until(run, () => (middle - run.dist) / run.speed <= early);
+        if (jumps) run.up();
+        const had = run.peas;
+        until(run, () => run.dist > middle + run.pace * 0.4);
+        expect(run.peas - had).toBe(jumps ? 3 : 0);
+      }
   });
 
   it('gives time before the first obstacle, but an early task', () => {
@@ -240,6 +270,27 @@ describe('Rolle, Kloß!', () => {
         expect(first / run.pace).toBeGreaterThan(3);
         until(run, () => run.gate !== null);
         expect(run.time).toBeLessThan(5.5);
+      }
+  });
+
+  it('hangs them on every way, however short', () => {
+    for (const mode of ['gemuetlich', 'flott'] as const)
+      for (let seed = 1; seed <= 20; seed++) {
+        // A fact that is known by heart gets the least time.
+        const task = { a: 2, b: 5, result: 10, key: '2x5' };
+        const teacher = {
+          next: () => task,
+          answer: () => true,
+          thinkTime: () => 4.2
+        };
+        const run = new Run(mode, teacher, seeded(seed));
+        run.stage = seed % 5;
+        run.items = [];
+        run['ask']();
+        const high = run.items.filter(
+          i => i.kind === 'pea' && i.y > 1 && i.z < run.gate!.z
+        );
+        expect(high.length).toBeGreaterThanOrEqual(9);
       }
   });
 
