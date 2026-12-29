@@ -5,14 +5,19 @@ import { saved } from '../../../tools/play.ts';
 export async function play(p: Page): Promise<string> {
   await p.locator('.go').first().click();
   await p.evaluate(`(() => {
-      for (let n = 0; n < 40 && !document.querySelector('.panel'); n++) {
+      for (let n = 0; n < 400 && !document.querySelector('.panel'); n++) {
         const r = kruemel.raid();
-        const to = r.carrying ? { x: 10, y: 23.8 } : r.biscuits.find(b => b.value === r.task.result);
+        const to = r.phase === 'big' ? { x: 17, y: 5.8 }
+          : r.open ? r.biscuits.find(b => b.value === r.task.result)
+          : r.pile.length > 1 || r.phase === 'carry' ? { x: 10, y: 23.8 }
+          : r;
         r.x = to.x;
         r.y = to.y;
-        pump(3);
+        pump(6);
       }
     })()`);
-  const s = (await saved(p, 'kruemel')) as { stars?: number[] } | undefined;
-  return s?.stars?.[0] === 3 ? '' : 'the blanket was not finished';
+  const s = (await saved(p, 'kruemel')) as
+    { stars?: number[]; tower?: number } | undefined;
+  if (s?.stars?.[0] !== 3) return 'the blanket was not finished';
+  return s.tower === 2 ? '' : 'the pile did not come home as one';
 }

@@ -10,11 +10,13 @@ import {
 } from '../../core/paint.ts';
 import {
   type Beetle,
+  type Biscuit,
   type Cat,
   CUP,
   CUSHION,
   H,
   NEST,
+  PEEK,
   type Raid,
   type Spot,
   type Thing,
@@ -301,9 +303,10 @@ function beetle(c: Ctx, b: Beetle, time: number): void {
   c.restore();
 }
 
-function cushion(c: Ctx): void {
+function cushion(c: Ctx, at: Spot): void {
   c.save();
-  c.translate(CUSHION.x, CUSHION.y);
+  c.translate(at.x, at.y);
+  c.scale(1.18, 1.18);
   c.fillStyle = 'rgba(58, 31, 61, 0.2)';
   box(c, -1.95, -1.55, 4.1, 3.5, 1);
   c.fill();
@@ -329,6 +332,7 @@ function cat(c: Ctx, k: Cat, time: number): void {
   const pale = '#fff0d6';
   c.save();
   c.translate(k.x, k.y);
+  c.scale(1.25, 1.25);
   c.lineCap = 'round';
   const head = (awake: boolean): void => {
     for (const s of [-1, 1]) {
@@ -382,8 +386,9 @@ function cat(c: Ctx, k: Cat, time: number): void {
       }
     }
   };
-  if (k.mood === 'sleeps' || k.mood === 'wakes') {
-    const up = k.mood === 'wakes';
+  const { mood } = k;
+  if (mood !== 'hunts' && mood !== 'returns' && mood !== 'eats') {
+    const up = mood === 'stirs' || mood === 'peeks';
     const breath = 1 + Math.sin(time * (up ? 9 : 1.8)) * (up ? 0.012 : 0.03);
     c.fillStyle = 'rgba(58, 31, 61, 0.2)';
     oval(c, 0.08, 0.16, 1.5, 1.24);
@@ -401,19 +406,40 @@ function cat(c: Ctx, k: Cat, time: number): void {
       c.lineTo(Math.cos(a) * 1.3, Math.sin(a) * 1.04);
       c.stroke();
     }
-    c.strokeStyle = dark;
     c.lineWidth = 0.42;
     c.beginPath();
     c.arc(0, 0.05, 1.12, 0.5, up ? 1.9 + Math.sin(time * 12) * 0.3 : 2.5);
     c.stroke();
     c.restore();
     c.save();
-    c.translate(-0.35, 0.3);
-    c.rotate(Math.PI / 2 + (up ? Math.sin(time * 7) * 0.12 : 0));
-    head(up);
+    if (up) {
+      // Lifts its head, bigger than life, and looks around for thieves.
+      const rise = Math.min(1, k.since / 0.25 + (mood === 'peeks' ? 1 : 0));
+      const big = 1 + rise * 0.55;
+      c.translate(-0.35 + rise * 0.1, 0.3 - rise * 0.15);
+      c.rotate(
+        Math.PI / 2 +
+          (mood === 'peeks'
+            ? Math.sin((k.since / PEEK) * TAU) * 0.55
+            : Math.sin(time * 9) * 0.1)
+      );
+      c.scale(big, big);
+      head(mood === 'peeks');
+    } else {
+      c.translate(-0.35, 0.3);
+      c.rotate(Math.PI / 2);
+      head(false);
+    }
     c.restore();
     if (up)
-      label(c, '!', 1.5, -1.5 - Math.sin(time * 14) * 0.12, 1.7, '#d8402f');
+      label(
+        c,
+        mood === 'peeks' ? '!' : '?',
+        1.3,
+        -1.6 - Math.sin(time * 14) * 0.12,
+        2,
+        '#d8402f'
+      );
     else
       for (let i = 0; i < 3; i++) {
         const q = (time * 0.35 + i / 3) % 1;
@@ -430,7 +456,7 @@ function cat(c: Ctx, k: Cat, time: number): void {
     c.restore();
     return;
   }
-  const run = time * (k.mood === 'hunts' ? 15 : 9);
+  const run = mood === 'eats' ? 0 : time * (mood === 'hunts' ? 17 : 9);
   c.rotate(k.turn);
   c.fillStyle = 'rgba(58, 31, 61, 0.2)';
   oval(c, -0.6, 0.14, 1.6, 0.72);
@@ -470,7 +496,9 @@ function cat(c: Ctx, k: Cat, time: number): void {
     c.stroke();
   }
   c.translate(0.6, 0);
-  head(true);
+  // Munching with its eyes shut.
+  if (mood === 'eats') c.scale(1 + Math.sin(time * 18) * 0.07, 1);
+  head(mood !== 'eats');
   c.restore();
 }
 
@@ -493,6 +521,11 @@ export class View {
   private time = 0;
   private looks: Cloth = CLOTHS[0]!;
   private night = false;
+  /** How far the pile leans over, and how fast it moves. */
+  private lean = 0;
+  private leaning = 0;
+  /** 0 to 1: how dark it is around the look of the cat. */
+  private gloom = 0;
 
   /** `head` is what the task covers at the upper edge. */
   size(w: number, h: number, head: number): void {
@@ -551,10 +584,11 @@ export class View {
     this.meadow(c);
     this.cloth(c);
     this.nest(c, raid);
-    cushion(c);
+    const gone = raid.phase === 'carry' || raid.phase === 'parade';
+    if (!gone && raid.phase !== 'lift') cushion(c, CUSHION);
     for (const g of raid.grains) this.grain(c, g);
 
-    this.crowd(c, raid);
+    if (!gone && raid.phase !== 'lift') this.crowd(c, raid);
 
     const soon = raid.flood < WARN;
     for (const p of raid.cups) this.shade(c, p, soon);
@@ -565,7 +599,8 @@ export class View {
         c.save();
         c.translate(b.x, b.y);
         c.rotate(Math.sin(b.x * 5) * 0.12);
-        biscuit(c, b.value);
+        const s = this.grown(raid, b);
+        biscuit(c, b.value, s);
         c.restore();
       }
     for (const t of raid.things) {
@@ -575,11 +610,16 @@ export class View {
       c.restore();
     }
     for (const b of raid.beetles) beetle(c, b, this.time);
-    if (raid.cat.mood === 'sleeps') cat(c, raid.cat, this.time);
-    this.leader(c, raid);
-    if (raid.cat.mood !== 'sleeps') cat(c, raid.cat, this.time);
+    const { mood } = raid.cat;
+    const lying = mood === 'sleeps' || mood === 'stirs' || mood === 'peeks';
+    if (lying) cat(c, raid.cat, this.time);
+    if (raid.phase === 'big') this.hint(c);
+    this.stare(c, raid);
+    if (mood !== 'carried') this.leader(c, raid);
+    if (!lying && mood !== 'carried') cat(c, raid.cat, this.time);
     this.wave(c, raid);
     for (const p of raid.cups) this.cup(c, p, raid);
+    if (mood === 'carried') this.litter(c, raid);
     this.bits = this.bits.filter(b => (b.life -= 0.025) > 0);
     for (const b of this.bits) {
       b.x += b.vx / 60;
@@ -733,6 +773,8 @@ export class View {
 
   private crowd(c: Ctx, raid: Raid): void {
     const t = this.time;
+    // They duck as well.
+    const size = raid.watched && !raid.moving ? 0.46 : 0.62;
     for (let i = Math.min(raid.ants, 45); i >= 1; i--) {
       const k = i * 8;
       const p = raid.trail[k];
@@ -751,31 +793,145 @@ export class View {
       c.save();
       c.translate(p.x, p.y);
       c.rotate(Math.atan2(q.y - p.y, q.x - p.x));
-      ant(c, 0.62, raid.moving ? t * 16 + i : i);
+      ant(c, size, raid.moving ? t * 16 + i : i);
       c.restore();
     }
   }
+  /** New biscuits pop up one after the other. */
+  private grown(raid: Raid, b: Biscuit): number {
+    const q =
+      (raid.time - raid.since) * 5 - raid.biscuits.indexOf(b) * 0.35 + 0.1;
+    if (q >= 1) return raid.phase === 'carry' ? 1.3 : 1;
+    return Math.max(0.01, Math.sin(Math.max(0, q) * 2.2) * 1.25);
+  }
   private leader(c: Ctx, raid: Raid): void {
     const t = this.time;
+    const n = raid.pile.length;
+    // Below its biscuits, as if it were one, while the cat looks.
+    const hides = raid.watched && !raid.moving;
     c.save();
     c.translate(raid.x, raid.y);
+    c.save();
     if (raid.dizzy > 0) c.rotate(t * 5);
     c.fillStyle = 'rgba(255, 250, 240, 0.55)';
     circle(c, 0, 0, 1);
     c.fill();
-    c.save();
     c.rotate(raid.turn);
-    ant(c, 1.02, raid.moving ? t * 16 : 0, true, raid.dizzy > 0);
+    ant(c, hides ? 0.8 : 1.02, raid.moving ? t * 16 : 0, true, raid.dizzy > 0);
     c.restore();
-    if (raid.carrying) {
-      c.translate(0, -0.95 + Math.sin(t * 12) * 0.05);
-      biscuit(c, raid.carrying.value, 0.85);
+    // The pile swings against the walk, the higher the more.
+    const pull = raid.moving ? -Math.cos(raid.turn) * 0.12 : 0;
+    this.leaning += (pull - this.lean) * 0.09 - this.leaning * 0.12;
+    this.lean += this.leaning;
+    const sway = this.lean + (raid.moving ? Math.sin(t * 9) * 0.02 : 0);
+    let x = 0;
+    let y = hides ? -0.15 : -0.95 + Math.sin(t * 12) * 0.05;
+    for (let i = 0; i < n; i++) {
+      c.save();
+      c.translate(x, y);
+      c.rotate(sway * i * 0.8 + Math.sin(i * 7) * 0.05);
+      biscuit(c, raid.pile[i]!.value, 0.85);
+      c.restore();
+      x += sway * (i + 1) * 1.1;
+      y -= 0.94;
     }
+    if (hides) {
+      // Two eyes look out from below.
+      for (const s of [-1, 1]) {
+        c.fillStyle = '#fff';
+        circle(c, s * 0.28, 0.62, 0.2);
+        c.fill();
+        c.fillStyle = INK;
+        circle(c, s * 0.28 + Math.sin(t * 3) * 0.06, 0.6, 0.1);
+        c.fill();
+      }
+    }
+    c.restore();
+  }
+
+  /** The look of the cat: everything else goes dark. */
+  private stare(c: Ctx, raid: Raid): void {
+    const k = raid.cat;
+    const on = raid.watched ? (k.mood === 'peeks' ? 1 : 0.45) : 0;
+    this.gloom += (on - this.gloom) * 0.12;
+    if (this.gloom < 0.02) return;
+    c.fillStyle = `rgba(42, 24, 64, ${this.gloom * 0.42})`;
+    c.fillRect(this.left, this.top, this.w / this.u, this.h / this.u);
+    if (k.mood !== 'peeks') return;
+    // The beam swings once over the blanket and rests on the thief.
+    const to = Math.atan2(raid.y - k.y, raid.x - k.x);
+    const swing = Math.sin((k.since / PEEK) * TAU) * 0.5;
+    c.save();
+    c.translate(k.x, k.y);
+    c.rotate(to + swing);
+    const g = c.createLinearGradient(0, 0, 24, 0);
+    g.addColorStop(0, `rgba(255, 240, 150, ${0.75 * this.gloom})`);
+    g.addColorStop(1, 'rgba(255, 240, 150, 0.12)');
+    c.fillStyle = g;
+    poly(c, 0.8, -0.5, 30, -6.5, 30, 6.5, 0.8, 0.5);
+    c.fill();
+    c.restore();
+    cushion(c, CUSHION);
+    cat(c, k, this.time);
+  }
+
+  /** Shows where all ants have to go now. */
+  private hint(c: Ctx): void {
+    const q = Math.sin(this.time * 6);
+    c.save();
+    c.translate(CUSHION.x, CUSHION.y);
+    c.strokeStyle = '#d8402f';
+    c.lineWidth = 0.28;
+    c.setLineDash([0.8, 0.5]);
+    c.lineDashOffset = -this.time * 2;
+    circle(c, 0, 0, 2.9 + q * 0.12);
+    c.stroke();
+    c.setLineDash([]);
+    c.fillStyle = '#d8402f';
+    const x = -4.1 + q * 0.3;
+    poly(c, x, -0.9, x + 1.2, 0, x, 0.9);
+    c.fill();
+    c.restore();
+  }
+
+  /** The sleeping cat on its cushion, on the backs of all ants. */
+  private litter(c: Ctx, raid: Raid): void {
+    const t = this.time;
+    const up =
+      raid.phase === 'lift'
+        ? Math.max(0, raid.busy - 0.5) * 0.9 +
+          (raid.busy < 0.6 ? Math.abs(Math.sin(t * 20)) * 0.12 : 0)
+        : 0.72;
+    const goes = raid.moving || raid.phase === 'parade';
+    const { x, y } = raid.phase === 'lift' ? CUSHION : raid;
+    c.save();
+    c.translate(x, y);
+    c.fillStyle = 'rgba(40, 24, 44, 0.3)';
+    box(c, -2.4, -1.4, 5, 4.2, 1.2);
+    c.fill();
+    const n = Math.min(raid.ants + 1, 24);
+    for (let i = 0; i < n; i++) {
+      const a = Math.PI / 2 + (i / n) * TAU;
+      // Around the edge of the cushion, all heading the same way.
+      const px = Math.max(-1, Math.min(1, Math.cos(a) * 1.35)) * 2.4;
+      const py = Math.max(-1, Math.min(1, Math.sin(a) * 1.35)) * 2.05;
+      c.save();
+      c.translate(px, py + 0.35);
+      c.rotate(raid.phase === 'lift' ? a + Math.PI : raid.turn);
+      ant(c, i ? 0.72 : 1, goes ? t * 16 + i : t * 5 + i, i === 0);
+      c.restore();
+    }
+    c.translate(0, -up + (goes ? Math.sin(t * 11) * 0.07 : 0));
+    c.rotate(goes ? Math.sin(t * 5.5) * 0.05 : 0);
+    c.scale(1 + up * 0.1, 1 + up * 0.1);
+    cushion(c, { x: 0, y: 0 });
+    cat(c, { ...raid.cat, x: 0, y: 0 }, t);
     c.restore();
   }
 
   private wave(c: Ctx, raid: Raid): void {
     const front = raid.front;
+    if (!Number.isFinite(raid.level.calm)) return;
     // A bottle at the edge tips over in time.
     const tip = Math.max(0, Math.min(1, (WARN - raid.flood) / (WARN - 0.4)));
     c.save();
@@ -847,17 +1003,39 @@ export class View {
     c.fillRect(this.left, this.top, this.w / this.u, this.h / this.u);
   }
 
-  /** Points at the hunting cat while it is above the picture. */
+  /** Tells of a cat that hunts or looks while it is outside the picture. */
   private danger(c: Ctx, raid: Raid): void {
+    const hunts = raid.cat.mood === 'hunts';
+    if (hunts) {
+      // Red around the edges, the closer the cat the stronger.
+      const d = Math.hypot(raid.cat.x - raid.x, raid.cat.y - raid.y);
+      const a = Math.max(0.12, 0.6 - d * 0.05);
+      const { w, h } = this;
+      const g = c.createRadialGradient(
+        w / 2,
+        h / 2,
+        Math.min(w, h) * 0.42,
+        w / 2,
+        h / 2,
+        Math.hypot(w, h) * 0.56
+      );
+      g.addColorStop(0, 'rgba(216, 40, 40, 0)');
+      g.addColorStop(
+        1,
+        `rgba(216, 40, 40, ${a * (0.8 + Math.sin(this.time * 14) * 0.2)})`
+      );
+      c.fillStyle = g;
+      c.fillRect(0, 0, w, h);
+    }
     const y = (raid.cat.y - this.top) * this.u;
-    if (raid.cat.mood !== 'hunts' || y > this.head - this.u) return;
+    if ((!hunts && !raid.watched) || y > this.head - this.u) return;
     const x = Math.max(
       34,
       Math.min(this.w - 34, (raid.cat.x - this.left) * this.u)
     );
     c.save();
-    c.translate(x, this.head + 24);
-    c.fillStyle = '#d8402f';
+    c.translate(x, this.head + 66);
+    c.fillStyle = hunts ? '#d8402f' : '#f8c93c';
     poly(c, -11, -12, 0, -26, 11, -12);
     c.fill();
     circle(c, 0, 4, 19 + Math.sin(this.time * 10) * 1.5);
@@ -871,7 +1049,8 @@ export class View {
     c.fill();
     c.fillStyle = INK;
     for (const s of [-1, 1]) {
-      circle(c, s * 4, 4, 1.9);
+      if (raid.cat.mood === 'stirs') box(c, s * 4 - 2.5, 4, 5, 1.6);
+      else circle(c, s * 4, 4, 2.4);
       c.fill();
     }
     c.restore();
@@ -879,7 +1058,6 @@ export class View {
 
   /** Numbers at the edge for biscuits outside the picture. */
   private pointers(c: Ctx, raid: Raid): void {
-    if (raid.carrying) return;
     const used: number[] = [];
     for (const b of raid.biscuits) {
       const y = (b.y - this.top) * this.u;
