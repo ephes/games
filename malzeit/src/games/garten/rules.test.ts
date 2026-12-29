@@ -57,6 +57,93 @@ describe('Naschgarten', () => {
     expect(x.beds[1]!.ripe - now).toBe(5850);
   });
 
+  it('has a task from the first moment, but only in a new garden', () => {
+    const x = empty();
+    g.welcome(x, { a: 3, b: 4 }, T);
+    expect(g.growth(x.beds[0]!, T)).toBeCloseTo(8 / 15);
+    expect(g.thirstiest(x, T)).toBe(0);
+    const y = empty();
+    y.harvests = 1;
+    g.welcome(y, { a: 3, b: 4 }, T);
+    expect(y.beds).toEqual([null, null]);
+  });
+
+  it('sends the clouds to the bed that needs them most', () => {
+    const x = empty();
+    expect(g.thirstiest(x, T)).toBe(-1);
+    g.plant(x, 0, 'radies', { a: 2, b: 2 }, T);
+    g.plant(x, 1, 'moehre', { a: 2, b: 2 }, T);
+    expect(g.thirstiest(x, T)).toBe(1);
+    expect(g.thirstiest(x, T + 24_000)).toBe(-1);
+  });
+
+  it('grows a giant after six right answers, later after twelve', () => {
+    const x = empty();
+    for (let i = 0; i < 5; i++) g.learn(x);
+    expect(g.giantReady(x)).toBe(false);
+    g.learn(x);
+    expect(g.giantReady(x)).toBe(true);
+    g.plant(x, 0, 'radies', { a: 2, b: 2 }, T);
+    expect(x.beds[0]!.giant).toBe(true);
+    expect(x.seeds).toBe(0);
+    g.plant(x, 1, 'radies', { a: 2, b: 2 }, T);
+    expect(x.beds[1]!.giant).toBeUndefined();
+    // A giant is pulled out, not counted like the others.
+    const later = T + 15_000;
+    expect(g.harvest(x, 0, later, true)).toBe(0);
+    expect(g.haul(x, 0, T, 90)).toBeNull();
+    expect(g.haul(x, 1, later, 90)).toBeNull();
+    const first = g.haul(x, 0, later, 90)!;
+    expect(first.friend?.id).toBe('maus');
+    expect(first.record).toBe(false);
+    expect(x.coins).toBe(first.pay);
+    expect(x.beds[0]).toBeNull();
+    expect(g.residents(x).map(a => a.id)).toEqual(['maus']);
+    expect(g.seedsFor(x)).toBe(12);
+  });
+
+  it('keeps the heaviest giant and welcomes each friend once', () => {
+    const x = empty();
+    const grow = (kilos: number): g.Haul => {
+      x.seeds = 12;
+      g.plant(x, 0, 'moehre', { a: 2, b: 2 }, T);
+      return g.haul(x, 0, T + 25_000, kilos)!;
+    };
+    expect(grow(100).friend?.id).toBe('frosch');
+    expect(grow(80)).toMatchObject({ friend: undefined, record: false });
+    expect(x.giants.moehre).toBe(100);
+    expect(grow(120).record).toBe(true);
+    expect(x.giants.moehre).toBe(120);
+  });
+
+  it('lets the friend of the crop pull last, after those at home', () => {
+    const x = empty();
+    x.giants = { kuerbis: 50, mais: 50 };
+    for (const c of g.CROPS) {
+      const crew = g.team(x, c.id);
+      expect(crew).toHaveLength(g.PULLS);
+      expect(new Set(crew).size).toBe(g.PULLS);
+      expect(crew[g.PULLS - 1]!.crop).toBe(c.id);
+    }
+    expect(g.team(x, 'radies').slice(0, 2)).toEqual(g.residents(x));
+  });
+
+  it('reads a save from before there were giants', () => {
+    const { seeds, giants, ...old } = empty();
+    expect([seeds, giants]).toEqual([0, {}]);
+    expect(g.readGarden({ ...old, harvests: 9 })).toMatchObject({
+      harvests: 9,
+      seeds: 0,
+      giants: {}
+    });
+    const y = g.readGarden({
+      seeds: 99,
+      giants: { radies: 70, gold: 1, mais: -2 }
+    });
+    expect(y.seeds).toBe(12);
+    expect(y.giants).toEqual({ radies: 70 });
+  });
+
   it('sells only what is there', () => {
     const x = empty();
     x.orders = [{ who: 1, crop: 'radies', n: 10, pay: 6 }];
@@ -88,7 +175,10 @@ describe('Naschgarten', () => {
   it('reads its own save back and repairs a damaged one', () => {
     const x = empty();
     g.fillOrders(x, seeded(3));
+    x.seeds = 6;
     g.plant(x, 1, 'radies', { a: 6, b: 7 }, T);
+    expect(x.beds[1]!.giant).toBe(true);
+    x.giants = { mais: 64 };
     expect(g.readGarden(JSON.parse(JSON.stringify(x)))).toEqual(x);
     const y = g.readGarden({
       coins: -4,

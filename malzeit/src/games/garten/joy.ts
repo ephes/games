@@ -3,72 +3,226 @@ import {
   circle,
   type Ctx,
   hash,
-  label,
   oval,
   poly,
   TAU
 } from '../../core/paint.ts';
 import { fruit } from './draw.ts';
 
-/** What moves in front of the garden, and the picture after a harvest. */
+/** What moves in front of the garden: clouds, rain, fruit and coins. */
 
-interface Coin {
+export interface Spot {
   x: number;
   y: number;
-  toX: number;
-  toY: number;
-  /** Below zero it still waits. */
+}
+export interface Area extends Spot {
+  w: number;
+  h: number;
+}
+interface Job {
+  /** Seconds; below zero it still waits. */
   t: number;
-  bend: number;
+  secs: number;
+  draw(c: Ctx, t: number, q: number): void;
+  end?(): void;
 }
 
-export class Weather {
-  /** Seconds the shower goes on. */
+export const smooth = (q: number): number => {
+  const x = Math.min(1, Math.max(0, q));
+  return x * x * (3 - 2 * x);
+};
+/** Overshoots a little before it settles at 1. */
+export const spring = (q: number): number => {
+  const x = Math.min(1, Math.max(0, q)) - 1;
+  return 1 + 2.7 * x ** 3 + 1.7 * x ** 2;
+};
+
+/** A cloud about 3.6 units wide around 0, 0. */
+export function cloud(c: Ctx, tone: string): void {
+  c.fillStyle = tone;
+  for (const [dx, dy, r] of [
+    [-1.15, 0.12, 0.62],
+    [-0.45, -0.2, 0.85],
+    [0.45, -0.1, 0.92],
+    [1.2, 0.14, 0.6]
+  ] as const) {
+    circle(c, dx, dy, r);
+    c.fill();
+  }
+  box(c, -1.6, 0, 3.2, 0.74, 0.37);
+  c.fill();
+}
+
+export class Front {
+  /** Seconds the big shower goes on. */
   left = 0;
   private strength = 0;
-  private coins: Coin[] = [];
+  /** Seconds the rainbow stays, counted down after the shower. */
+  private bow = 0;
+  private jobs: Job[] = [];
   private time = 0;
 
-  get busy(): boolean {
-    return this.left > 0 || this.strength > 0 || this.coins.length > 0;
+  add(
+    wait: number,
+    secs: number,
+    draw: (c: Ctx, t: number, q: number) => void,
+    end?: () => void
+  ): void {
+    this.jobs.push({ t: -wait, secs, draw, ...(end && { end }) });
   }
-  pay(x: number, y: number, toX: number, toY: number, n: number): void {
+
+  /** Something thrown from one place to another. */
+  toss(
+    from: Spot,
+    to: Spot,
+    o: { wait?: number; secs?: number; high?: number; size: number },
+    paint: (c: Ctx) => void,
+    end?: () => void
+  ): void {
+    const high = o.high ?? 60;
+    this.add(
+      o.wait ?? 0,
+      o.secs ?? 0.6,
+      (c, t, q) => {
+        const e = q * q * (2 - q);
+        c.save();
+        c.translate(
+          from.x + (to.x - from.x) * e,
+          from.y + (to.y - from.y) * e - Math.sin(q * Math.PI) * high
+        );
+        c.rotate(Math.sin(t * 9 + from.x) * 0.4);
+        const s = o.size * (1 + Math.sin(Math.min(1, q * 3) * Math.PI) * 0.3);
+        c.scale(s, s);
+        paint(c);
+        c.restore();
+      },
+      end
+    );
+  }
+
+  coins(from: Spot, to: Spot, n: number): void {
     for (let i = 0; i < Math.min(n, 14); i++)
-      this.coins.push({
-        x: x + (hash(i) - 0.5) * 50,
-        y: y + (hash(i + 20) - 0.5) * 24,
-        toX,
-        toY,
-        t: -i * 0.05,
-        bend: (hash(i + 40) - 0.5) * 160
-      });
+      this.toss(
+        {
+          x: from.x + (hash(i) - 0.5) * 50,
+          y: from.y + (hash(i + 20) - 0.5) * 24
+        },
+        to,
+        { wait: i * 0.05, secs: 0.7, high: 40 + hash(i + 40) * 60, size: 20 },
+        c => {
+          c.fillStyle = '#d99a1c';
+          circle(c, 0, 0, 0.5);
+          c.fill();
+          c.fillStyle = '#ffd36b';
+          circle(c, 0, 0, 0.35);
+          c.fill();
+        }
+      );
+  }
+
+  /** The chosen cloud sails over a bed and rains there. */
+  pour(from: Spot, to: Area, u: number, wet: () => void): void {
+    const over = { x: to.x + to.w / 2, y: to.y + Math.min(4, to.h * 0.05) };
+    const big = Math.max(u, to.w / 4.4);
+    let done = false;
+    this.add(0, 2.1, (c, t) => {
+      const e = smooth(t / 0.55);
+      if (t > 0.55 && !done) {
+        done = true;
+        wet();
+      }
+      const x = from.x + (over.x - from.x) * e;
+      const y = from.y + (over.y - from.y) * e;
+      const fade = Math.min(1, (2.1 - t) / 0.35);
+      c.save();
+      c.globalAlpha = fade;
+      if (t > 0.5) {
+        c.strokeStyle = 'rgba(214, 240, 255, 0.95)';
+        c.lineWidth = 3;
+        c.lineCap = 'round';
+        c.beginPath();
+        const high = to.h - 10;
+        const n = Math.round(to.w / 6);
+        for (let i = 0; i < n; i++) {
+          const fall = (t - 0.5) * (1.5 + hash(i)) + hash(i + 5) - 1;
+          if (fall < 0) continue;
+          const dy = (fall % 1) * high;
+          const dx = to.x + 6 + hash(i + 31) * (to.w - 12);
+          c.moveTo(dx, over.y + dy);
+          c.lineTo(dx - 1.5, over.y + dy + 13);
+        }
+        c.stroke();
+      }
+      c.translate(x, y);
+      const s = (u + (big - u) * e) * (1 + Math.sin(t * 12) * 0.02);
+      c.scale(s, s);
+      cloud(c, t > 0.5 ? '#c3d4e2' : '#fffaf0');
+      c.restore();
+    });
   }
 
   draw(c: Ctx, w: number, h: number, dt: number): void {
     this.time += dt;
+    const before = this.left;
     this.left = Math.max(0, this.left - dt);
+    if (before > 0 && this.left < 1.2) this.bow = Math.max(this.bow, 6);
     this.strength = Math.max(
       0,
       Math.min(1, this.strength + (this.left > 0.8 ? dt : -dt) * 1.4)
     );
-    c.clearRect(0, 0, w, h);
+    this.bow = Math.max(0, this.bow - dt);
     if (this.strength > 0) this.rain(c, w, h);
-    this.coins = this.coins.filter(k => (k.t += dt * 1.5) < 1);
-    for (const k of this.coins) {
-      const q = Math.max(0, k.t) ** 2 * (3 - 2 * Math.max(0, k.t));
-      const arc = Math.sin(q * Math.PI);
-      const x = k.x + (k.toX - k.x) * q + k.bend * arc;
-      const y = k.y + (k.toY - k.y) * q - 40 * arc;
-      c.fillStyle = '#d99a1c';
-      circle(c, x, y, 10);
-      c.fill();
-      c.fillStyle = '#ffd36b';
-      circle(c, x, y, 7);
-      c.fill();
-    }
+    const ended: Job[] = [];
+    this.jobs = this.jobs.filter(j => {
+      j.t += dt;
+      if (j.t < 0) return true;
+      if (j.t < j.secs) {
+        j.draw(c, j.t, j.t / j.secs);
+        return true;
+      }
+      ended.push(j);
+      return false;
+    });
+    for (const j of ended) j.end?.();
+  }
+
+  /** Whether a rainbow is to be seen; it belongs behind the garden. */
+  get colourful(): boolean {
+    return this.bow > 0;
+  }
+  rainbow(c: Ctx, w: number, horizon: number): void {
+    const left = this.bow;
+    const seen = Math.min(1, (6 - left) / 0.8, left / 1.2);
+    if (seen <= 0) return;
+    c.save();
+    c.beginPath();
+    c.rect(0, 0, w, horizon);
+    c.clip();
+    c.globalAlpha = 0.75 * seen;
+    const wide = Math.min(w * 0.49, 420);
+    const band = Math.max(5, horizon * 0.032);
+    c.lineWidth = band + 0.5;
+    ['#d8402f', '#f0832a', '#ffd36b', '#93c83e', '#3b8ea5', '#8b5fa3'].forEach(
+      (tone, i) => {
+        c.strokeStyle = tone;
+        c.beginPath();
+        c.ellipse(
+          w / 2,
+          horizon * 1.05,
+          wide - i * band,
+          horizon * 0.62 - i * band,
+          0,
+          Math.PI,
+          Math.PI * (1 + smooth((6 - left) / 1.4))
+        );
+        c.stroke();
+      }
+    );
+    c.restore();
   }
 
   private rain(c: Ctx, w: number, h: number): void {
+    c.save();
     c.globalAlpha = this.strength;
     c.fillStyle = 'rgba(60, 90, 130, 0.2)';
     c.fillRect(0, 0, w, h);
@@ -80,17 +234,11 @@ export class Weather {
       [0.36, -1, '#d6e0e8'],
       [0.66, 1, '#d6e0e8']
     ] as const) {
-      const x = w * cx + s * (1 - this.strength) * w * 0.5;
-      c.fillStyle = tone;
-      for (const [dx, dy, r] of [
-        [-1.3, 0.1, 0.65],
-        [-0.55, -0.15, 0.95],
-        [0.4, -0.05, 1.05],
-        [1.3, 0.12, 0.7]
-      ] as const) {
-        circle(c, x + dx * u, dy * u - u * 0.45, r * u);
-        c.fill();
-      }
+      c.save();
+      c.translate(w * cx + s * (1 - this.strength) * w * 0.5, -u * 0.35);
+      c.scale(u, u);
+      cloud(c, tone);
+      c.restore();
     }
     c.strokeStyle = 'rgba(232, 246, 255, 0.8)';
     c.lineWidth = 2.2;
@@ -119,7 +267,7 @@ export class Weather {
       c.globalAlpha = this.strength * (1 - q);
       c.fill();
     }
-    c.globalAlpha = 1;
+    c.restore();
   }
 }
 
@@ -184,72 +332,26 @@ export function mole(c: Ctx, time: number, happy: boolean): void {
   c.restore();
 }
 
-/** Moritz with a full basket; `t` are the seconds since the harvest. */
-export function feast(
-  c: Ctx,
-  w: number,
-  h: number,
-  crop: string,
-  n: number,
-  t: number
-): void {
-  const u = Math.min(w / 2.5, h / 1.25);
-  c.save();
-  box(c, 0, 0, w, h, 18);
-  c.clip();
-  c.fillStyle = '#ffe08a';
-  c.fillRect(0, 0, w, h);
-  c.save();
-  c.translate(w / 2, h * 0.62);
-  c.rotate(t * 0.35);
-  c.fillStyle = '#ffd05a';
-  for (let i = 0; i < 12; i++) {
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.arc(0, 0, w + h, (i / 12) * TAU, ((i + 0.5) / 12) * TAU);
-    c.fill();
-  }
-  c.restore();
-  c.fillStyle = '#93c83e';
-  oval(c, w / 2, h * 1.12, w * 0.75, h * 0.3);
-  c.fill();
-
-  const ease = (x: number): number => {
-    const q = Math.min(1, Math.max(0, x));
-    return 1 + 2.4 * (q - 1) ** 3 + 1.4 * (q - 1) ** 2;
-  };
-  c.save();
-  c.translate(w / 2 - u * 0.62, h * 0.92);
-  c.scale(u * ease(t * 2.4), u * ease(t * 2.4));
-  mole(c, t, true);
-  c.restore();
-
-  // The basket fills up.
-  const shown = Math.min(1, Math.max(0, (t - 0.15) / 0.9));
-  c.save();
-  c.translate(w / 2 + u * 0.32, h * 0.92);
-  c.scale(u, u);
+/** A basket about one unit wide, standing at 0, 0; `full` goes from 0 to 1. */
+export function basket(c: Ctx, crop: string, full: number): void {
   c.strokeStyle = '#9a6231';
   c.lineWidth = 0.05;
   c.beginPath();
   c.ellipse(0, -0.36, 0.42, 0.46, 0, Math.PI, TAU);
   c.stroke();
-  const heap = [5, 4, 3].flatMap((k, row) =>
-    Array.from({ length: k }, (_, i) => [
-      (i - (k - 1) / 2) * 0.19,
-      -0.4 - row * 0.13
-    ])
-  );
-  heap.forEach(([x, y], i) => {
-    const q = shown * (heap.length + 2) - i;
-    if (q <= 0) return;
-    const drop = Math.max(0, 1 - q / 2) ** 2;
-    c.save();
-    c.translate(x!, y! - drop * 0.9);
-    c.rotate((hash(i) - 0.5) * 1.1);
-    c.scale(0.3, 0.3);
-    fruit(c, crop);
-    c.restore();
+  let i = 0;
+  [5, 4, 3].forEach((k, row) => {
+    for (let x = 0; x < k; x++, i++) {
+      const q = full * 14 - i;
+      if (q <= 0) continue;
+      c.save();
+      c.translate((x - (k - 1) / 2) * 0.19, -0.4 - row * 0.13);
+      c.rotate((hash(i) - 0.5) * 1.1);
+      const s = 0.3 * Math.min(1, q);
+      c.scale(s, s);
+      fruit(c, crop);
+      c.restore();
+    }
   });
   c.fillStyle = '#c98d52';
   poly(c, -0.52, -0.38, 0.52, -0.38, 0.4, 0, -0.4, 0);
@@ -264,32 +366,4 @@ export function feast(
   c.fillStyle = '#dca566';
   box(c, -0.56, -0.43, 1.12, 0.09, 0.04);
   c.fill();
-  c.restore();
-
-  // Confetti in the colours of the garden.
-  for (let i = 0; i < 40; i++) {
-    const s = t - 0.1 - hash(i + 60) * 0.35;
-    if (s < 0) continue;
-    const x = w / 2 + (hash(i) - 0.5) * w * 1.1 * Math.min(1, s * 2.2);
-    const y =
-      h * (0.55 - Math.sin(Math.min(1, s * 1.6) * 1.57) * 0.6) +
-      s * s * h * 0.35 * (0.6 + hash(i + 9));
-    c.save();
-    c.translate(x, y);
-    c.rotate(s * 6 + i);
-    c.fillStyle = ['#d8402f', '#5d8a3a', '#fffaf0', '#8b5fa3', '#3b8ea5'][
-      i % 5
-    ]!;
-    c.fillRect(-4, -2.5, 8, 5);
-    c.restore();
-  }
-  const count = String(Math.round(n * shown));
-  c.save();
-  // Beside the basket where the picture is wide, else above it.
-  if (w > h * 2) c.translate(w / 2 + u * 1.3, h * 0.45);
-  else c.translate(w / 2, h * 0.17);
-  c.scale(1 + (shown >= 1 ? Math.max(0, 1.35 - t) * 0.6 : 0), 1);
-  label(c, count, 0, 0, Math.min(h * 0.24, 64), '#3a1f3d');
-  c.restore();
-  c.restore();
 }

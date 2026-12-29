@@ -1,11 +1,15 @@
 import type { App, Game } from '../../core/app.ts';
 import type { Song } from '../../core/audio.ts';
+import { label } from '../../core/paint.ts';
 import { numpad } from '../../core/numpad.ts';
 import { choices, type Task } from '../../core/tasks.ts';
-import { el, fit, offer } from '../../core/ui.ts';
+import { el, fit, loop, moveOf, offer } from '../../core/ui.ts';
+import { animal } from './animals.ts';
 import * as draw from './draw.ts';
 import * as g from './garden.ts';
-import { feast, mole, Weather } from './joy.ts';
+import { type Area, Front, type Spot, spring } from './joy.ts';
+import { Lawn } from './lawn.ts';
+import { Pull } from './pull.ts';
 import './style.css';
 
 const SONG: Song = {
@@ -55,34 +59,75 @@ function icon(
 }
 const fruitIcon = (id: string, size: number): HTMLCanvasElement =>
   icon(size, c => draw.fruit(c, id), 0.86);
+const friendIcon = (id: string, size: number): HTMLCanvasElement =>
+  icon(size, c => {
+    c.translate(0, 0.46);
+    animal(c, id, { time: 1 });
+  });
+
+/** The task in the middle of a cloud, and which bed waits for it. */
+interface Thirst {
+  at: number;
+  task: Task;
+  since: number;
+  missed: boolean;
+}
 
 function mount(root: HTMLElement, app: App): () => void {
   const { audio, store } = app;
   const trainer = app.trainer();
   // Saved at once, so that the orders stay the ones that were shown first.
-  let garden = store.update('garten', g.readGarden, x =>
-    g.fillOrders(x, Math.random)
-  );
+  let garden = store.update('garten', g.readGarden, x => {
+    g.fillOrders(x, Math.random);
+    g.welcome(x, trainer.next(), Date.now());
+  });
 
   /** Changes the garden as it is stored now, also by another tab. */
   function change<T>(edit: (x: g.Garden) => T): T {
     let out!: T;
+    // Drawn anew, the button in focus stays in focus.
+    const buttons = (): HTMLElement[] => [
+      ...root.querySelectorAll<HTMLElement>('.order button, .bed')
+    ];
+    const at = buttons().indexOf(document.activeElement as HTMLElement);
     garden = store.update('garten', g.readGarden, x => {
       g.fillOrders(x, Math.random);
       out = edit(x);
     });
     render();
+    if (at >= 0) buttons()[at]?.focus({ preventScroll: true });
     return out;
   }
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const weather = new Weather();
+  const effects = new Front();
+  const grass = new Lawn(calm);
   const front = el('canvas', { class: 'front', 'aria-hidden': 'true' });
   const back = el('canvas', { 'aria-hidden': 'true' });
   const coins = el('span', { class: 'count coins' });
   const note = el('div', { class: 'note', role: 'status' });
   const orders = el('div', { class: 'orders' });
   const beds = el('div', { class: 'beds' });
+  const sky = el('div', { class: 'sky' });
+  const lawn = el('div', {
+    class: 'lawn',
+    onclick: (e: MouseEvent) => {
+      const base = root.getBoundingClientRect();
+      if (grass.tap(e.clientX - base.left, e.clientY - base.top)) audio.jump();
+    }
+  });
+  const meter = el('button', {
+    type: 'button',
+    class: 'meter',
+    onclick: () => {
+      const left = g.seedsFor(garden) - garden.seeds;
+      say(
+        left > 0
+          ? `Noch ${left} richtige bis zur Riesensaat!`
+          : 'Riesensaat! Säe sie in ein leeres Beet.'
+      );
+    }
+  });
   const stock = el('div', { class: 'stock', 'aria-label': 'Vorrat' });
   const panel = el('div', { class: 'panelwrap' });
   const shopButton = el(
@@ -107,8 +152,21 @@ function mount(root: HTMLElement, app: App): () => void {
         coins
       ),
       orders,
+      sky,
       beds,
-      el('div', { class: 'gardenfoot' }, stock, shopButton)
+      el(
+        'div',
+        { class: 'gardenfoot' },
+        lawn,
+        meter,
+        stock,
+        el(
+          'button',
+          { type: 'button', class: 'quiet solid', onclick: () => book() },
+          'Buch'
+        ),
+        shopButton
+      )
     ),
     front,
     note,
@@ -118,6 +176,12 @@ function mount(root: HTMLElement, app: App): () => void {
   let noteTimer = 0;
   function say(text: string, ms = 2200): void {
     note.textContent = text;
+    // Moritz says it, beside him.
+    const a = area(lawn);
+    const m = grass.moritz(a);
+    note.style.left = `${m.x + m.w + 8}px`;
+    note.style.top = `${a.y + a.h / 2}px`;
+    note.style.maxWidth = `${size[0] - m.x - m.w - 22}px`;
     note.classList.add('show');
     clearTimeout(noteTimer);
     noteTimer = window.setTimeout(() => note.classList.remove('show'), ms);
@@ -128,10 +192,41 @@ function mount(root: HTMLElement, app: App): () => void {
   let bedViews: HTMLCanvasElement[] = [];
   const now = (): number => Date.now();
 
-  function bedLabel(b: g.Bed | null, ripe: boolean): string {
-    if (!b) return 'Säen';
-    if (ripe) return 'Ernten!';
-    return 'Gießen';
+  /** Seconds this garden has been watched. */
+  let time = 0;
+  /** Beds that shoot up after rain, by place: what was seen and when. */
+  const swell = new Map<number, { from: number; at: number }>();
+  function shown(i: number, b: g.Bed): number {
+    const s = swell.get(i);
+    const real = g.growth(b, now());
+    if (!s) return real;
+    const q = (time - s.at) / 0.7;
+    if (q >= 1) swell.delete(i);
+    return q < 0 ? s.from : s.from + (real - s.from) * spring(q);
+  }
+  const isRipe = (i: number, b: g.Bed | null): boolean =>
+    !!b && b.ripe <= now() && !swell.has(i);
+
+  /** Everything about a bed that changes while it grows. */
+  function dress(i: number): void {
+    const e = beds.children[i]!;
+    const b = garden.beds[i] ?? null;
+    const ripe = isRipe(i, b);
+    const dry = thirst?.at === i && !ripe ? thirst : null;
+    e.className = `bed ${b ? (ripe ? 'ripe' : 'grows') : 'empty'}`;
+    if (dry) e.classList.add(dry.missed ? 'learns' : 'thirsty');
+    if (b?.giant) e.classList.add('giant');
+    if (!b && g.giantReady(garden)) e.classList.add('first');
+    e.querySelector('.bedlabel')!.textContent = !b
+      ? 'Säen'
+      : ripe
+        ? b.giant
+          ? 'Ziehen!'
+          : 'Ernten!'
+        : dry
+          ? `${dry.task.a} · ${dry.task.b}${dry.missed ? ` = ${dry.task.result}` : ''}`
+          : 'Gießen';
+    (e.querySelector('.bedtask') as HTMLElement).hidden = !ripe || !!b?.giant;
   }
 
   function render(): void {
@@ -160,24 +255,33 @@ function mount(root: HTMLElement, app: App): () => void {
               String(o.n),
               fruitIcon(o.crop, 28)
             ),
-            ready ? null : el('small', {}, `du hast ${have}`)
+            ready
+              ? null
+              : el('span', {
+                  class: 'got',
+                  role: 'img',
+                  'aria-label': `du hast ${have}`,
+                  style: `--part:${Math.round((have / o.n) * 100)}%`
+                })
           ),
           ready
             ? el(
                 'button',
                 {
                   type: 'button',
-                  class: 'pay',
+                  class: 'pay gets',
+                  'aria-label': `Liefern für ${o.pay} Taler`,
                   onclick: (e: Event) => {
-                    fly(e.currentTarget as HTMLElement, o.pay);
+                    fly(middle(e.currentTarget as HTMLElement), o.pay);
                     const got = change(x => g.deliver(x, i, Math.random));
                     if (got) {
                       audio.fanfare();
+                      grass.cheer(1.2);
                       say(`Danke! ${got} Taler für dich.`);
                     }
                   }
                 },
-                `+${o.pay} Taler`
+                `+${o.pay}`
               )
             : el(
                 'button',
@@ -194,25 +298,20 @@ function mount(root: HTMLElement, app: App): () => void {
     );
     beds.dataset.n = String(garden.beds.length);
     bedViews = [];
-    const first = garden.harvests === 0 && garden.beds.every(b => !b);
     beds.replaceChildren(
       ...garden.beds.map((b, i) => {
         const c = el('canvas', { 'aria-hidden': 'true' });
         bedViews.push(c);
-        const ripe = !!b && b.ripe <= now();
         return el(
           'button',
-          {
-            type: 'button',
-            class: `bed ${b ? (ripe ? 'ripe' : 'grows') : 'empty'} ${first && i === 0 ? 'first' : ''}`,
-            onclick: () => tapBed(i)
-          },
+          { type: 'button', onclick: () => tapBed(i) },
           c,
-          el('span', { class: 'bedlabel' }, bedLabel(b, ripe)),
-          b ? el('span', { class: 'bedtask' }, `${b.a} · ${b.b}`) : null
+          el('span', { class: 'bedlabel' }),
+          el('span', { class: 'bedtask' }, b ? `${b.a} · ${b.b}` : '')
         );
       })
     );
+    garden.beds.forEach((_, i) => dress(i));
     stock.replaceChildren(
       ...garden.crops.map(id =>
         el(
@@ -232,85 +331,202 @@ function mount(root: HTMLElement, app: App): () => void {
       ...g.HELPERS.filter(h => !garden.helpers.includes(h.id)).map(h => h.price)
     );
     shopButton.classList.toggle('calls', garden.coins >= cheapest);
+    const need = g.seedsFor(garden);
+    meter.classList.toggle('full', garden.seeds >= need);
+    meter.style.setProperty('--level', `${(garden.seeds / need) * 100}%`);
+    meter.setAttribute('aria-label', `Riesensaat: ${garden.seeds} von ${need}`);
+    grass.invite(g.residents(garden).map(a => a.id));
     paintBack();
     paintBeds();
   }
+  meter.append(
+    icon(40, c => {
+      c.rotate(0.5);
+      c.fillStyle = '#5d9a34';
+      c.beginPath();
+      c.ellipse(-0.1, -0.4, 0.07, 0.16, -0.6, 0, 7);
+      c.ellipse(0.12, -0.42, 0.07, 0.18, 0.6, 0, 7);
+      c.fill();
+      c.fillStyle = '#b8752f';
+      c.beginPath();
+      c.moveTo(0, -0.38);
+      c.bezierCurveTo(0.5, 0, 0.36, 0.46, 0, 0.46);
+      c.bezierCurveTo(-0.36, 0.46, -0.5, 0, 0, -0.38);
+      c.fill();
+      c.fillStyle = '#e9b36a';
+      c.beginPath();
+      c.ellipse(-0.12, 0.12, 0.06, 0.16, 0.25, 0, 7);
+      c.fill();
+    })
+  );
+
+  const area = (e: Element): Area => {
+    const base = root.getBoundingClientRect();
+    const r = e.getBoundingClientRect();
+    return {
+      x: r.left - base.left,
+      y: r.top - base.top,
+      w: r.width,
+      h: r.height
+    };
+  };
+  const middle = (e: Element): Spot => {
+    const a = area(e);
+    return { x: a.x + a.w / 2, y: a.y + a.h / 2 };
+  };
 
   /** Coins fly from where they were earned into the purse. */
-  function fly(from: HTMLElement, n: number): void {
+  function fly(from: Spot, n: number): void {
     if (calm) return;
-    // Coins fly over an open panel, rain falls behind it.
-    if (weather.left <= 0) front.style.zIndex = '30';
-    const base = root.getBoundingClientRect();
-    const a = from.getBoundingClientRect();
-    const b = coins.getBoundingClientRect();
-    weather.pay(
-      a.left + a.width / 2 - base.left,
-      a.top + a.height / 2 - base.top,
-      b.left + 18 - base.left,
-      b.top + b.height / 2 - base.top,
-      n
-    );
-    animate();
+    const a = area(coins);
+    effects.coins(from, { x: a.x + 18, y: a.y + a.h / 2 }, n);
   }
 
-  let raf = 0;
-  function animate(): void {
-    if (raf) return;
-    let last = performance.now();
-    const frame = (t: number): void => {
-      const [w, h, dpr] = size;
-      const c = front.getContext('2d')!;
-      c.setTransform(dpr, 0, 0, dpr, 0, 0);
-      weather.draw(c, w, h, Math.min(0.25, Math.max(0, t - last) / 1000));
-      last = t;
-      raf = weather.busy ? requestAnimationFrame(frame) : 0;
-    };
-    raf = requestAnimationFrame(frame);
-  }
+  // --- Clouds ----------------------------------------------------------------------
 
-  const growing = (): boolean => garden.beds.some(b => b && b.ripe > now());
+  let thirst: Thirst | null = null;
+  /** A task whose bed got ripe meanwhile, or that was left; it is asked next. */
+  let waiting: Task | null = null;
+  /** When the next bed gets thirsty. */
+  let thirstAt = 0.4;
+  let watered = 0;
   let stopRain = (): void => {};
-  /** Seconds until clouds come by; they count only while something grows. */
-  let dry = 25 + Math.random() * 20;
-  function shower(): void {
-    if (!growing()) return;
-    dry = 45 + Math.random() * 45;
-    if (!calm) {
-      weather.left = 6;
-      front.style.zIndex = '';
-      animate();
-    }
-    stopRain = audio.rain(5);
-    say('Regen! Alles wächst ein Stück.', 3200);
-    wet = window.setTimeout(() => {
-      // Drawn anew, the button in focus stays in focus.
-      const buttons = (): HTMLElement[] => [
-        ...root.querySelectorAll<HTMLElement>('.order button, .bed')
-      ];
-      const at = buttons().indexOf(document.activeElement as HTMLElement);
-      change(x => g.rain(x, now()));
-      if (at >= 0) buttons()[at]?.focus({ preventScroll: true });
-    }, 1500);
-  }
   let wet = 0;
+
+  /** The clouds go to this bed. */
+  function ask(at: number): void {
+    const old = thirst;
+    const task = old?.task ?? waiting ?? trainer.next();
+    waiting = null;
+    thirst = { at, task, since: performance.now(), missed: !!old?.missed };
+    if (old) dress(old.at);
+    dress(at);
+    if (old) return;
+    sky.replaceChildren(
+      ...choices(task, 3).map((v, i) =>
+        el(
+          'button',
+          {
+            type: 'button',
+            class: 'cloud',
+            style: `--nr:${i}`,
+            onclick: (e: Event) => choose(v, e.currentTarget as HTMLElement)
+          },
+          el('span', {}, String(v))
+        )
+      )
+    );
+  }
+  function clearSky(): void {
+    sky.replaceChildren();
+    if (thirst && beds.children[thirst.at]) {
+      const at = thirst.at;
+      thirst = null;
+      dress(at);
+    }
+    thirst = null;
+  }
+  /** Finds the next thirsty bed, or none while everything is ripe or empty. */
+  function look(): void {
+    if (thirst) {
+      const b = garden.beds[thirst.at];
+      if (b && b.ripe > now()) return;
+      const next = g.thirstiest(garden, now());
+      if (next >= 0) {
+        ask(next);
+        return;
+      }
+      if (!thirst.missed) waiting = thirst.task;
+      clearSky();
+    } else if (time > thirstAt && !panel.childElementCount) {
+      const next = g.thirstiest(garden, now());
+      if (next >= 0) ask(next);
+    }
+  }
+
+  function choose(v: number, e: HTMLElement): void {
+    if (!thirst) return;
+    const { task, at, missed, since } = thirst;
+    const bed = garden.beds[at];
+    if (!bed) return;
+    const ok = missed
+      ? v === task.result
+      : trainer.answer(task, v, { ms: performance.now() - since });
+    const from = middle(e);
+    const u = area(e).w / 3.7;
+    if (!ok) {
+      if (missed) return;
+      // It rains on Moritz instead, and the right cloud shows itself.
+      thirst.missed = true;
+      dress(at);
+      audio.wrong();
+      e.classList.add('gone');
+      for (const c of sky.children)
+        if (c.textContent === String(task.result)) c.classList.add('right');
+        else (c as HTMLButtonElement).disabled = true;
+      if (!calm)
+        effects.pour(from, grass.moritz(area(lawn)), u, () => {
+          grass.soak();
+          audio.rain(1);
+        });
+      say(`Ups, Moritz ist nass! ${task.a} · ${task.b} = ${task.result}`, 3600);
+      return;
+    }
+    if (missed) audio.pop();
+    else audio.right(trainer.right);
+    const seen = shown(at, bed);
+    const keyboard = sky.contains(document.activeElement);
+    clearSky();
+    thirstAt = time + (calm ? 0.2 : 1.1);
+    const full = change(x => {
+      const before = g.giantReady(x);
+      g.water(x, at, now());
+      if (!missed) g.learn(x);
+      return !before && g.giantReady(x);
+    });
+    if (!calm) {
+      swell.set(at, { from: seen, at: time + 0.75 });
+      dress(at);
+      effects.pour(from, area(beds.children[at]!), u, () => audio.rain(1));
+    }
+    if (keyboard) (beds.children[at] as HTMLElement).focus();
+    if (full) seedReady();
+    if (!missed && ++watered % 5 === 0) shower();
+  }
+
+  function seedReady(): void {
+    say('Die Riesensaat ist fertig! Säe sie in ein leeres Beet.', 4200);
+    audio.fanfare();
+    grass.cheer(1.4);
+  }
+
+  /** Every fifth cloud brings all the others: rain for the whole garden. */
+  function shower(): void {
+    if (!calm) effects.left = 5;
+    stopRain = audio.rain(4);
+    wet = window.setTimeout(() => {
+      garden.beds.forEach((b, i) => {
+        if (b && b.ripe > now() && !calm)
+          swell.set(i, { from: shown(i, b), at: time });
+      });
+      change(x => g.rain(x, now()));
+      say('Regen für alle Beete!', 2600);
+    }, 1700);
+  }
 
   let size: [number, number, number] = [1, 1, 1];
   function paintBack(): void {
+    const first = beds.children[0];
+    if (!first) return;
     const [w, h, dpr] = size;
     const c = back.getContext('2d')!;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const top =
-      beds.getBoundingClientRect().top - root.getBoundingClientRect().top;
-    draw.scenery(c, w, h, Math.max(60, top - 26), garden.helpers);
-    // Moritz looks after the garden where there is room beside the beds.
-    const room =
-      beds.getBoundingClientRect().left - root.getBoundingClientRect().left;
-    if (room > 90) {
-      c.translate(room / 2, h * 0.8);
-      c.scale(110, 110);
-      mole(c, 0, false);
-    }
+    // The clouds hang in the sky, the fence stands behind the beds.
+    const top = area(first).y;
+    // Where it is narrow the shed would stand behind the clouds.
+    const horizon = Math.max(60, top - 34);
+    draw.scenery(c, w, h, horizon, garden.helpers, w > 540 || horizon > 240);
+    effects.rainbow(c, w, horizon);
   }
 
   function paintBeds(): void {
@@ -329,8 +545,7 @@ function mount(root: HTMLElement, app: App): () => void {
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       x.clearRect(0, 0, w, h);
       draw.bed(x, w, h, b, {
-        now: now(),
-        growth: b ? g.growth(b, now()) : 0,
+        growth: b ? shown(i, b) : 0,
         time: t
       });
     });
@@ -340,8 +555,15 @@ function mount(root: HTMLElement, app: App): () => void {
     const b = garden.beds[i];
     if (b === undefined) return;
     if (!b) sow(i);
-    else if (b.ripe <= now()) gather(i, b);
-    else watering(i, b);
+    else if (b.ripe <= now()) {
+      swell.delete(i);
+      if (b.giant) pulling(i, b);
+      else gather(i, b);
+    } else if (thirst?.at !== i) {
+      // Its turn now, with the same clouds if there are some.
+      ask(i);
+      audio.tick();
+    }
   }
 
   // --- Panels -------------------------------------------------------------------
@@ -381,7 +603,7 @@ function mount(root: HTMLElement, app: App): () => void {
 
   function sow(i: number): void {
     lastFocus = i;
-    if (garden.crops.length === 0) return;
+    const giant = g.giantReady(garden);
     const list = garden.crops.map(id => {
       const c = g.cropOf(id);
       const wanted = garden.orders.some(
@@ -395,93 +617,42 @@ function mount(root: HTMLElement, app: App): () => void {
           onclick: () => {
             const t = trainer.next();
             change(x => g.plant(x, i, id, t, now()));
-            // Time to read what was sown.
-            dry = Math.max(dry, 6);
+            swell.delete(i);
+            thirstAt = Math.max(thirstAt, time + 0.9);
             audio.squash();
             close();
-            say(`${t.a} Reihen mit je ${t.b} ${c.name}`);
+            say(
+              giant
+                ? `${c.giant} wächst! Gieß das Beet, bis es wackelt.`
+                : `${t.a} ${t.a === 1 ? 'Reihe' : 'Reihen'} mit je ${t.b} ${c.name}`
+            );
           }
         },
         fruitIcon(id, 54),
         el('b', {}, c.name),
-        el('small', {}, wanted ? 'wird bestellt' : `${c.grow} Sekunden`)
+        el(
+          'small',
+          {},
+          giant
+            ? garden.giants[id]
+              ? `bisher ${garden.giants[id]} Kilo`
+              : 'Wer hilft wohl?'
+            : wanted
+              ? 'wird bestellt'
+              : `${c.grow} Sekunden`
+        )
       );
     });
     open(
-      el('h2', {}, 'Was säst du?'),
+      el('h2', {}, giant ? 'Riesensaat!' : 'Was säst du?'),
       el('div', { class: 'choices seeds' }, ...list),
       closeButton()
     );
     list[0]!.focus({ preventScroll: true });
   }
 
-  let thirsty: Task | null = null;
   /** Beds whose count was wrong and that are not gathered yet. */
   const snails = new Set<string>();
-
-  function watering(i: number, b: g.Bed): void {
-    lastFocus = i;
-    // Closed without an answer, the same task waits here.
-    const t = (thirsty ??= trainer.next());
-    const since = performance.now();
-    const text = el('div', { class: 'ask' }, `${t.a} · ${t.b}`);
-    const info = el(
-      'p',
-      { class: 'help', role: 'status' },
-      'Richtig gerechnet? Dann wächst das Beet ein großes Stück.'
-    );
-    const options = choices(t, 3).map(v =>
-      el(
-        'button',
-        {
-          type: 'button',
-          class: 'answer',
-          onclick: (e: Event) => {
-            thirsty = null;
-            const ok = trainer.answer(t, v, { ms: performance.now() - since });
-            for (const o of options) {
-              o.disabled = true;
-              if (o.textContent === String(t.result)) o.classList.add('good');
-            }
-            text.textContent = `${t.a} · ${t.b} = ${t.result}`;
-            onKey = null;
-            if (ok) {
-              audio.right(trainer.right);
-              audio.whoosh();
-              info.textContent = 'Platsch!';
-              change(x => g.water(x, i, now()));
-              timer = window.setTimeout(close, 800);
-            } else {
-              audio.wrong();
-              (e.currentTarget as HTMLElement).classList.add('bad');
-              info.textContent =
-                'Daneben gegossen. Merk dir das Ergebnis, die Aufgabe kommt wieder.';
-              next.textContent = 'Weiter';
-              next.focus({ preventScroll: true });
-            }
-          }
-        },
-        String(v)
-      )
-    );
-    let timer = 0;
-    const next = closeButton();
-    open(
-      el('h2', {}, 'Gießen'),
-      text,
-      el('div', { class: 'answers' }, ...options),
-      info,
-      next
-    );
-    closing = () => clearTimeout(timer);
-    onKey = e => {
-      const n = '123'.indexOf(e.key);
-      if (n < 0 || !e.key) return false;
-      options[n]!.click();
-      return true;
-    };
-    void b;
-  }
 
   function gather(i: number, b: g.Bed): void {
     lastFocus = i;
@@ -548,7 +719,6 @@ function mount(root: HTMLElement, app: App): () => void {
       const x = field.getContext('2d')!;
       x.scale(dpr, dpr);
       draw.bed(x, w, h, b, {
-        now: now(),
         growth: 1,
         time: performance.now() / 1000,
         counted
@@ -591,69 +761,295 @@ function mount(root: HTMLElement, app: App): () => void {
       pad.root.classList.add('off');
       pad.display.textContent = String(task.result);
       pad.display.classList.remove('empty');
-      const n = change(x => g.harvest(x, i, now(), all));
+      const full = g.giantReady(garden);
+      const n = change(x => {
+        const got = g.harvest(x, i, now(), all);
+        if (got && all) g.learn(x);
+        return got;
+      });
       if (all) audio.right(Math.min(7, trainer.right));
       else audio.pop();
-      clearInterval(timer);
-      timer = 0;
+      close();
       // Gathered in another tab meanwhile.
-      if (n === 0) {
-        close();
-        return;
-      }
-      if (all) {
-        celebrate(crop, n, g.bonus(b));
-        return;
-      }
-      info.textContent = `${n} geerntet, die anderen haben die Schnecken geholt.`;
-      counting = window.setTimeout(close, 2200);
+      if (n === 0) return;
+      pick(i, b, n, all);
+      if (!full && g.giantReady(garden)) seedReady();
+      else if (!all)
+        say(`${n} geerntet, die anderen haben die Schnecken geholt.`, 3200);
     }
   }
 
-  /** Moritz brings the basket; goes on by itself or with a tap. */
-  function celebrate(crop: g.Crop, n: number, extra: number): void {
-    const picture = el('canvas', { class: 'feast', 'aria-hidden': 'true' });
-    const on = el(
-      'button',
-      { type: 'button', class: 'go', onclick: () => close() },
-      'Weiter'
+  /** Row by row the plants jump into the basket, counted aloud. */
+  function pick(i: number, b: g.Bed, n: number, all: boolean): void {
+    const bed = area(beds.children[i]!);
+    const at = { x: bed.x + bed.w / 2, y: bed.y + bed.h * 0.24 };
+    if (all) fly(at, g.bonus(b));
+    grass.fill(b.crop, 0);
+    if (calm) {
+      grass.fill(b.crop, 1);
+      return;
+    }
+    const p = draw.places(bed.w, bed.h, b.a, b.b);
+    const pace = Math.min(0.28, 1.5 / b.a);
+    const rows = Math.ceil(n / b.b);
+    for (let k = 0; k < n; k++) {
+      const row = Math.floor(k / b.b);
+      const to = grass.basket;
+      effects.toss(
+        {
+          x: bed.x + p.x(k % b.b),
+          y: bed.y + p.y(row) - p.size * 0.4
+        },
+        { x: to.x, y: to.y },
+        {
+          wait: row * pace + (k % b.b) * 0.018,
+          secs: 0.62,
+          high: 56,
+          size: Math.max(24, p.size * 0.8)
+        },
+        c => draw.fruit(c, b.crop),
+        () => grass.fill(b.crop, (k + 1) / n)
+      );
+    }
+    for (let row = 0; row < rows; row++) {
+      const last = row === rows - 1;
+      const sum = Math.min(n, (row + 1) * b.b);
+      const text = last && all ? `${b.a} · ${b.b} = ${sum}` : String(sum);
+      let heard = false;
+      effects.add(row * pace, last ? 1.5 : pace, (c, t, q) => {
+        if (!heard) {
+          heard = true;
+          audio.coin(row);
+        }
+        const s = spring(t / 0.2);
+        c.save();
+        c.globalAlpha = last ? Math.min(1, (1 - q) * 5) : 1;
+        c.translate(at.x, at.y);
+        c.scale(s, s);
+        const px = Math.min(44, (bed.w * 1.7) / text.length);
+        c.lineJoin = 'round';
+        c.fillStyle = '#fffaf0';
+        c.beginPath();
+        c.roundRect(
+          -text.length * px * 0.29 - 12,
+          -px * 0.68,
+          text.length * px * 0.58 + 24,
+          px * 1.36,
+          px * 0.5
+        );
+        c.fill();
+        label(c, text, 0, 0, px, last ? '#d8402f' : '#3a1f3d');
+        c.restore();
+      });
+    }
+    window.setTimeout(() => grass.cheer(1.3), rows * pace * 1000 + 400);
+  }
+
+  /** The giant: each right answer brings a friend who pulls too. */
+  function pulling(i: number, b: g.Bed): void {
+    lastFocus = i;
+    const crop = g.cropOf(b.crop);
+    const crew = g.team(garden, b.crop);
+    const scene = new Pull(
+      b.crop,
+      crew.map(a => a.id),
+      s => {
+        if (s === 'tug') audio.squash();
+        else if (s === 'pop') {
+          audio.jump();
+          audio.whoosh();
+        } else if (s === 'fall') audio.bump();
+        else {
+          audio.bump();
+          audio.fanfare();
+        }
+      }
     );
+    const field = el('canvas', { class: 'field', 'aria-hidden': 'true' });
+    const info = el(
+      'p',
+      { class: 'fieldtext', role: 'status' },
+      'Moritz schafft es nicht allein. Rechne, dann kommt Hilfe!'
+    );
+    const sum = el('span', {});
+    let task = trainer.next();
+    let since = performance.now();
+    let missed = false;
+    let kilos = 0;
+    let got: g.Haul | null = null;
+    const put = (): void => {
+      sum.textContent = `${task.a} · ${task.b} = `;
+      pad.clear();
+    };
+    const pad = numpad(
+      () => task.result,
+      v => {
+        if (missed) {
+          if (v !== task.result) {
+            audio.wrong();
+            info.textContent = `Tippe ${task.result}.`;
+            pad.clear();
+            return;
+          }
+        } else if (
+          !trainer.answer(task, v, {
+            ms: performance.now() - since,
+            typed: true
+          })
+        ) {
+          missed = true;
+          scene.miss();
+          audio.wrong();
+          info.textContent = `Plumps! ${task.a} · ${task.b} = ${task.result}. Tippe es ein!`;
+          pad.clear();
+          return;
+        }
+        helped();
+      },
+      () => audio.tick()
+    );
+    const back = closeButton();
+    const side = el(
+      'div',
+      { class: 'padside' },
+      el('div', { class: 'ask' }, sum, pad.display),
+      pad.root,
+      back
+    );
+    const box = open(el('div', { class: 'fieldside' }, field, info), side);
+    box.classList.add('gather', 'pulls');
+    put();
+    onKey = e => pad.key(e);
+
+    function helped(): void {
+      if (!missed) audio.right(scene.joined * 2);
+      kilos += task.result;
+      const friend = crew[scene.joined]!;
+      scene.join();
+      if (calm) scene.skip();
+      pad.display.textContent = String(task.result);
+      pad.display.classList.remove('empty');
+      pad.root.classList.add('off');
+      onKey = null;
+      info.textContent = `${friend.name} zieht mit. Hau\u00a0ruck!`;
+      missed = false;
+      if (scene.joined < g.PULLS) return;
+      // Safe from now on, even if the end is not watched.
+      got = change(x => g.haul(x, i, now(), kilos));
+      side.remove();
+      box.classList.add('won');
+    }
+
+    let ended = false;
+    let dt = 0;
+    const stop = loop(
+      () => void (dt += 1 / 60),
+      () => {
+        const w = field.clientWidth;
+        const h = field.clientHeight;
+        if (!w || !h) return;
+        const dpr = Math.min(2, devicePixelRatio || 1);
+        if (field.width !== Math.round(w * dpr))
+          field.width = Math.round(w * dpr);
+        if (field.height !== Math.round(h * dpr))
+          field.height = Math.round(h * dpr);
+        const c = field.getContext('2d')!;
+        c.setTransform(dpr, 0, 0, dpr, 0, 0);
+        scene.draw(c, w, h, dt);
+        dt = 0;
+        if (scene.joined < g.PULLS) {
+          if (!onKey && !scene.busy) {
+            task = trainer.next();
+            since = performance.now();
+            put();
+            pad.root.classList.remove('off');
+            onKey = e => pad.key(e);
+          }
+        } else if (scene.landed && !ended) {
+          ended = true;
+          result();
+        }
+      }
+    );
+    closing = stop;
+
+    function result(): void {
+      // Pulled out in another tab meanwhile.
+      if (!got) {
+        close();
+        return;
+      }
+      const { kilos, pay, friend, record } = got;
+      grass.fill(b.crop, 1);
+      grass.cheer(4);
+      const on = el(
+        'button',
+        {
+          type: 'button',
+          class: 'go',
+          onclick: () => {
+            close();
+            fly(middle(beds.children[i]!), pay);
+          }
+        },
+        'In den Garten'
+      );
+      info.replaceWith(
+        el('h2', {}, `${crop.giant}!`),
+        el(
+          'p',
+          { class: 'fieldtext', role: 'status' },
+          el('b', {}, `${kilos} Kilo schwer`),
+          record ? ', dein Rekord!' : '!',
+          ` Dafür gibt es ${pay} Taler.`
+        ),
+        ...(friend
+          ? [
+              el(
+                'p',
+                { class: 'movesin' },
+                friendIcon(friend.id, 54),
+                `${friend.name} zieht ein!`
+              )
+            ]
+          : [])
+      );
+      box.append(on);
+      offer(on);
+    }
+  }
+
+  /** What has been pulled out, and what is still to come. */
+  function book(): void {
     open(
-      picture,
-      el('h2', {}, `${n} ${crop.name}!`),
+      el('h2', {}, 'Riesenbuch'),
       el(
         'p',
-        { class: 'fieldtext', role: 'status' },
-        `Dazu ${extra} Taler fürs Zählen.`
+        { class: 'help' },
+        'Je größer die Ergebnisse, desto schwerer wird der Riese.'
       ),
-      on
-    ).classList.add('feasts');
-    offer(on);
-    fly(on, extra);
-    const start = performance.now();
-    let ticks = 0;
-    const paint = (): void => {
-      const w = picture.clientWidth;
-      const h = picture.clientHeight;
-      const dpr = Math.min(2, devicePixelRatio || 1);
-      picture.width = Math.round(w * dpr);
-      picture.height = Math.round(h * dpr);
-      const c = picture.getContext('2d')!;
-      c.scale(dpr, dpr);
-      const t = calm ? 9 : (performance.now() - start) / 1000;
-      feast(c, w, h, crop.id, n, t);
-      if (!calm && t < 1.05 && t > 0.15 + ticks * 0.09) {
-        ticks++;
-        audio.tick();
-      }
-    };
-    paint();
-    const drawing = calm ? 0 : window.setInterval(paint, 20);
-    const leaving = window.setTimeout(close, 3000);
-    closing = () => {
-      clearInterval(drawing);
-      clearTimeout(leaving);
-    };
+      el(
+        'div',
+        { class: 'pages' },
+        ...g.ANIMALS.map(a => {
+          const c = g.cropOf(a.crop);
+          const kilos = garden.giants[a.crop];
+          return el(
+            'div',
+            { class: `page ${kilos ? '' : 'todo'}` },
+            el(
+              'div',
+              { class: 'pair' },
+              fruitIcon(c.id, 62),
+              friendIcon(a.id, 46)
+            ),
+            el('b', {}, kilos ? `${kilos} Kilo` : '? Kilo'),
+            el('span', {}, kilos ? a.name : 'Wer hilft wohl?')
+          );
+        })
+      ),
+      closeButton('In den Garten')
+    );
   }
 
   function shop(): void {
@@ -695,7 +1091,7 @@ function mount(root: HTMLElement, app: App): () => void {
           icon(48, c => {
             c.translate(-0.5, -0.4);
             c.scale(0.01, 0.01);
-            draw.bed(c, 100, 80, null, { now: 0, growth: 0, time: 0 });
+            draw.bed(c, 100, 80, null, { growth: 0, time: 0 });
           }),
           () => change(g.buyBed)
         )
@@ -755,8 +1151,15 @@ function mount(root: HTMLElement, app: App): () => void {
       return;
     }
     if (onKey?.(e)) return;
-    if (!panel.childElementCount && /^[1-6]$/.test(e.key))
-      tapBed(Number(e.key) - 1);
+    if (panel.childElementCount) return;
+    if (/^[1-6]$/.test(e.key)) tapBed(Number(e.key) - 1);
+    const m = moveOf(e);
+    if (!m || m === 'down' || e.code === 'Space' || e.repeat) return;
+    const cloud = sky.children[{ left: 0, up: 1, right: 2 }[m]];
+    if (cloud) {
+      e.preventDefault();
+      (cloud as HTMLElement).click();
+    }
   };
   document.addEventListener('keydown', keys);
   const elsewhere = (): void => {
@@ -767,24 +1170,38 @@ function mount(root: HTMLElement, app: App): () => void {
   addEventListener('storage', elsewhere);
 
   let ripe = '';
-  const ticking = window.setInterval(() => {
-    if (document.hidden) return;
-    if (!panel.childElementCount && growing() && (dry -= 0.06) < 0) shower();
-    const state = garden.beds.map(b => (b && b.ripe <= now() ? 1 : 0)).join('');
-    if (state !== ripe) {
-      if (state.includes('1') && ripe) audio.pop();
-      ripe = state;
-      // Only the words change, so keep the focus where it is.
-      garden.beds.forEach((b, i) => {
-        const e = beds.children[i]!;
-        const r = !!b && b.ripe <= now();
-        e.classList.toggle('ripe', r);
-        e.classList.toggle('grows', !!b && !r);
-        e.querySelector('.bedlabel')!.textContent = bedLabel(b, r);
-      });
+  let drawn = 0;
+  let arched = false;
+  let painted = 0;
+  const stop = loop(
+    () => void (time += 1 / 60),
+    () => {
+      look();
+      const state = garden.beds.map((b, i) => (isRipe(i, b) ? 1 : 0)).join('');
+      if (state !== ripe) {
+        if (state.includes('1') && ripe) audio.pop();
+        ripe = state;
+        garden.beds.forEach((_, i) => dress(i));
+      }
+      // Plants sway slowly, only those shooting up need every picture.
+      if (swell.size || time - painted > 0.05) {
+        painted = time;
+        paintBeds();
+      }
+      if (effects.colourful || arched) {
+        arched = effects.colourful;
+        paintBack();
+      }
+      const dt = time - drawn;
+      drawn = time;
+      const [w, h, dpr] = size;
+      const c = front.getContext('2d')!;
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      c.clearRect(0, 0, w, h);
+      grass.draw(c, area(lawn), dt);
+      effects.draw(c, w, h, dt);
     }
-    paintBeds();
-  }, 60);
+  );
   const unfit = fit(back, (w, h, d) => {
     size = [w, h, d];
     front.width = back.width;
@@ -793,19 +1210,22 @@ function mount(root: HTMLElement, app: App): () => void {
   });
   audio.play(SONG);
   render();
-  if (garden.harvests === 0 && garden.beds.every(b => !b))
-    say('Tippe auf ein Beet und säe etwas!', 5000);
+  if (garden.harvests === 0) say('Durst! Welche Wolke passt?', 6000);
   if (import.meta.env.DEV)
     Object.assign(window, {
-      garten: { garden: () => garden, change, shower }
+      garten: {
+        garden: () => garden,
+        change,
+        shower,
+        thirst: () => thirst
+      }
     });
 
   return () => {
     closing?.();
-    clearInterval(ticking);
+    stop();
     clearTimeout(wet);
     stopRain();
-    cancelAnimationFrame(raf);
     clearTimeout(noteTimer);
     unfit();
     audio.play(null);
@@ -827,13 +1247,7 @@ const garten: Game = {
     const at = (x: number, crop: string, a: number, b: number): void => {
       c.save();
       c.translate(x, h * 0.47);
-      draw.bed(
-        c,
-        bw,
-        bh,
-        { crop, a, b, planted: 0, ripe: 1 },
-        { now: 1, growth: 1, time: 0.4 }
-      );
+      draw.bed(c, bw, bh, { crop, a, b }, { growth: 1, time: 0.4 });
       c.restore();
     };
     at(w * 0.05, 'erdbeere', 4, 6);

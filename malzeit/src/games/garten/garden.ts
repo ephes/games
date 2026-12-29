@@ -9,6 +9,8 @@ export interface Crop {
   id: string;
   /** Plural, as in "je 7 Erdbeeren". */
   name: string;
+  /** What a single huge one is called. */
+  giant: string;
   /** Seconds until ripe. */
   grow: number;
   /** Coins to unlock it. */
@@ -17,12 +19,54 @@ export interface Crop {
   worth: number;
 }
 export const CROPS: Crop[] = [
-  { id: 'radies', name: 'Radieschen', grow: 15, price: 0, worth: 0.25 },
-  { id: 'moehre', name: 'Möhren', grow: 25, price: 0, worth: 0.35 },
-  { id: 'erdbeere', name: 'Erdbeeren', grow: 40, price: 40, worth: 0.5 },
-  { id: 'tomate', name: 'Tomaten', grow: 60, price: 90, worth: 0.7 },
-  { id: 'mais', name: 'Maiskolben', grow: 90, price: 180, worth: 1 },
-  { id: 'kuerbis', name: 'Kürbisse', grow: 140, price: 320, worth: 1.5 }
+  {
+    id: 'radies',
+    name: 'Radieschen',
+    giant: 'Riesenradieschen',
+    grow: 15,
+    price: 0,
+    worth: 0.25
+  },
+  {
+    id: 'moehre',
+    name: 'Möhren',
+    giant: 'Riesenmöhre',
+    grow: 25,
+    price: 0,
+    worth: 0.35
+  },
+  {
+    id: 'erdbeere',
+    name: 'Erdbeeren',
+    giant: 'Riesenerdbeere',
+    grow: 40,
+    price: 40,
+    worth: 0.5
+  },
+  {
+    id: 'tomate',
+    name: 'Tomaten',
+    giant: 'Riesentomate',
+    grow: 60,
+    price: 90,
+    worth: 0.7
+  },
+  {
+    id: 'mais',
+    name: 'Maiskolben',
+    giant: 'Riesenmais',
+    grow: 90,
+    price: 180,
+    worth: 1
+  },
+  {
+    id: 'kuerbis',
+    name: 'Kürbisse',
+    giant: 'Riesenkürbis',
+    grow: 140,
+    price: 320,
+    worth: 1.5
+  }
 ];
 export const cropOf = (id: string): Crop =>
   CROPS.find(c => c.id === id) ?? CROPS[0]!;
@@ -65,6 +109,8 @@ export interface Bed {
   /** Milliseconds since 1970. */
   planted: number;
   ripe: number;
+  /** One single plant that grows as big as the bed. */
+  giant?: true;
 }
 export interface Order {
   who: number;
@@ -82,7 +128,43 @@ export interface Garden {
   /** Beds harvested so far. */
   harvests: number;
   delivered: number;
+  /** Right answers since the last giant was sown. */
+  seeds: number;
+  /** Kilos of the heaviest giant so far, by crop. */
+  giants: Record<string, number>;
 }
+
+/**
+ * The friends who come to help with a giant. The first giant of a crop brings
+ * a new one, who stays.
+ */
+export const ANIMALS = [
+  { id: 'maus', name: 'Maus Minna', crop: 'radies' },
+  { id: 'frosch', name: 'Frosch Fiete', crop: 'moehre' },
+  { id: 'spatz', name: 'Spatz Paule', crop: 'erdbeere' },
+  { id: 'ente', name: 'Ente Elli', crop: 'tomate' },
+  { id: 'eichhorn', name: 'Eichhorn Emil', crop: 'mais' },
+  { id: 'dachs', name: 'Dachs Dörte', crop: 'kuerbis' }
+] as const;
+export type Animal = (typeof ANIMALS)[number];
+export const residents = (g: Garden): Animal[] =>
+  ANIMALS.filter(a => g.giants[a.crop]);
+
+/** Pulls until a giant gives way, each a task and one more friend. */
+export const PULLS = 4;
+/** Who pulls with Moritz, in order; the one who belongs to the crop is last. */
+export function team(g: Garden, crop: string): Animal[] {
+  const last = ANIMALS.find(a => a.crop === crop) ?? ANIMALS[0];
+  const others = ANIMALS.filter(a => a !== last);
+  // Who lives here already comes first.
+  others.sort((a, b) => +!g.giants[a.crop] - +!g.giants[b.crop]);
+  return [...others.slice(0, PULLS - 1), last];
+}
+
+/** Right answers until the next seed grows into a giant; the first is near. */
+export const seedsFor = (g: Garden): number =>
+  Object.keys(g.giants).length ? 12 : 6;
+export const giantReady = (g: Garden): boolean => g.seeds >= seedsFor(g);
 
 export const PEOPLE = [
   'Oma Erna',
@@ -126,13 +208,39 @@ export function plant(
 ): void {
   if (g.beds[at] !== null || !g.crops.includes(crop)) return;
   const quick = g.helpers.includes('bienen') ? 0.7 : 1;
+  const giant = giantReady(g);
+  if (giant) g.seeds = 0;
   g.beds[at] = {
     crop,
     a: t.a,
     b: t.b,
     planted: now,
-    ripe: now + cropOf(crop).grow * 1000 * quick
+    ripe: now + cropOf(crop).grow * 1000 * quick,
+    ...(giant && { giant })
   };
+}
+
+/** The very first bed is under way already, so that there is a task at once. */
+export function welcome(
+  g: Garden,
+  t: Pick<Task, 'a' | 'b'>,
+  now: number
+): void {
+  if (g.harvests || g.beds.some(b => b)) return;
+  plant(g, 0, 'radies', t, now - 8000);
+}
+
+/** The growing bed that has longest to go, unless all are nearly ripe. */
+export function thirstiest(g: Garden, now: number, least = 1500): number {
+  let at = -1;
+  let most = least;
+  g.beds.forEach((b, i) => {
+    if (b && b.ripe - now > most) {
+      most = b.ripe - now;
+      at = i;
+    }
+  });
+  return at;
 }
 
 /** 0 just planted to 1 ripe. */
@@ -149,6 +257,10 @@ export function water(g: Garden, at: number, now: number): void {
   const cut = Math.round((bed.ripe - now) * part);
   bed.ripe -= cut;
   bed.planted -= cut;
+}
+/** A right answer counts towards the next giant. */
+export function learn(g: Garden): void {
+  g.seeds = Math.min(seedsFor(g), g.seeds + 1);
 }
 
 /** A shower does everything that grows some good; says whether there was any. */
@@ -176,13 +288,39 @@ export function harvest(
   all: boolean
 ): number {
   const bed = g.beds[at];
-  if (!bed || bed.ripe > now) return 0;
+  if (!bed || bed.giant || bed.ripe > now) return 0;
   const n = all ? bed.a * bed.b : Math.ceil((bed.a * bed.b) / 2);
   g.stock[bed.crop] = (g.stock[bed.crop] ?? 0) + n;
   if (all) g.coins += bonus(bed);
   g.beds[at] = null;
   g.harvests++;
   return n;
+}
+
+export interface Haul {
+  kilos: number;
+  pay: number;
+  /** Who moves in, if it was the first giant of this crop. */
+  friend?: Animal;
+  record: boolean;
+}
+/** The giant is out: as many kilos as the pulls came to together. */
+export function haul(
+  g: Garden,
+  at: number,
+  now: number,
+  kilos: number
+): Haul | null {
+  const bed = g.beds[at];
+  if (!bed?.giant || bed.ripe > now) return null;
+  const before = g.giants[bed.crop] ?? 0;
+  const friend = before ? undefined : ANIMALS.find(a => a.crop === bed.crop);
+  const pay = 10 + Math.round((kilos * cropOf(bed.crop).worth) / 2);
+  g.giants[bed.crop] = Math.max(before, kilos);
+  g.coins += pay;
+  g.beds[at] = null;
+  g.harvests++;
+  return { kilos, pay, friend, record: before > 0 && kilos > before };
 }
 
 export function deliver(g: Garden, at: number, rnd: Rnd): number {
@@ -247,9 +385,17 @@ export function readGarden(d: Record<string, unknown>): Garden {
     const planted = count(b.planted);
     // Never longer than the plant needs, whatever the clock says.
     const ripe = Math.min(count(b.ripe), planted + cropOf(b.crop).grow * 1000);
-    return { crop: b.crop, a, b: n, planted, ripe };
+    return {
+      crop: b.crop,
+      a,
+      b: n,
+      planted,
+      ripe,
+      ...(b.giant === true && { giant: true as const })
+    };
   });
   while (beds.length < 2) beds.push(null);
+  const giants = (d.giants ?? {}) as Record<string, unknown>;
   return {
     coins: count(d.coins),
     beds,
@@ -277,6 +423,10 @@ export function readGarden(d: Record<string, unknown>): Garden {
         pay: count(o.pay)
       })),
     harvests: count(d.harvests),
-    delivered: count(d.delivered)
+    delivered: count(d.delivered),
+    seeds: Math.min(12, count(d.seeds)),
+    giants: Object.fromEntries(
+      CROPS.map(c => [c.id, count(giants[c.id])] as const).filter(x => x[1])
+    )
   };
 }

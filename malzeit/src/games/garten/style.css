@@ -10,9 +10,11 @@
 .gardenview {
   position: absolute;
   inset: 0;
+  isolation: isolate;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  gap: 10px;
   padding: calc(12px + var(--oben)) calc(14px + var(--rechts))
     calc(12px + var(--unten)) calc(14px + var(--links));
 }
@@ -58,8 +60,70 @@
   font-size: 19px;
   font-weight: 700;
 }
-.ordertext small {
-  color: var(--leise);
+.got {
+  height: 10px;
+  border-radius: 5px;
+  background: linear-gradient(
+      90deg,
+      var(--erbse) var(--part),
+      transparent var(--part)
+    )
+    #e8dcc9;
+}
+.sky {
+  display: flex;
+  height: 84px;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(4px, 2vw, 40px);
+}
+.cloud {
+  position: relative;
+  width: min(31%, 134px);
+  height: 100%;
+  padding: 10px 0 0;
+  border: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 134 82'%3E%3Cg fill='%23fffaf0'%3E%3Ccircle cx='28' cy='49' r='24'/%3E%3Ccircle cx='53' cy='34' r='31'/%3E%3Ccircle cx='85' cy='37' r='32'/%3E%3Ccircle cx='110' cy='51' r='22'/%3E%3Crect x='10' y='45' width='114' height='33' rx='16.5'/%3E%3C/g%3E%3C/svg%3E")
+    center / contain no-repeat;
+  filter: drop-shadow(0 3px 0 #a9c9dc);
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1;
+  animation:
+    heran 0.55s cubic-bezier(0.2, 1.3, 0.4, 1) backwards,
+    schweben 3.4s ease-in-out infinite;
+  animation-delay: calc(var(--nr) * 0.07s), calc(var(--nr) * -1.1s);
+}
+.cloud:disabled {
+  opacity: 0.4;
+  color: inherit;
+}
+.cloud.gone {
+  visibility: hidden;
+}
+.cloud.right {
+  animation: rufen 0.8s ease-in-out infinite;
+  color: var(--dill);
+}
+@keyframes heran {
+  from {
+    translate: 60vw 0;
+  }
+}
+@keyframes schweben {
+  50% {
+    transform: translateY(5px);
+  }
+}
+@keyframes rufen {
+  50% {
+    transform: scale(1.14);
+  }
+}
+@media (hover: hover) {
+  .cloud:hover {
+    color: var(--dill);
+  }
 }
 .pay {
   min-height: 44px;
@@ -69,6 +133,21 @@
   background: var(--dill);
   color: #fff;
   font-weight: 700;
+}
+.gets {
+  font-size: 19px;
+  white-space: nowrap;
+}
+.gets::after {
+  content: '';
+  display: inline-block;
+  width: 17px;
+  height: 17px;
+  margin-left: 7px;
+  border: 3px solid #d99a1c;
+  border-radius: 50%;
+  background: var(--butter);
+  vertical-align: -2px;
 }
 .pay:disabled {
   background: #e8dcc9;
@@ -129,18 +208,71 @@
   background: var(--tomate);
   color: #fff;
 }
+.bed.thirsty .bedlabel,
+.bed.learns .bedlabel {
+  padding: 0 18px 5px;
+  background: #2f7f93;
+  color: #fff;
+  font-size: clamp(27px, 7.4vw, 36px);
+  white-space: nowrap;
+}
+.bed.thirsty .bedlabel::before {
+  content: '';
+  display: inline-block;
+  width: 17px;
+  height: 17px;
+  margin-right: 9px;
+  border-radius: 0 50% 50% 50%;
+  background: #bfe6f5;
+  rotate: 45deg;
+}
+.bed.learns .bedlabel {
+  padding: 0 12px 4px;
+  background: var(--butter);
+  color: var(--tinte);
+  font-size: clamp(22px, 5.6vw, 32px);
+}
+.bed.giant.ripe .bedlabel {
+  font-size: 24px;
+}
 .bed.empty .bedlabel {
   bottom: 50%;
   transform: translate(-50%, 50%);
 }
 .gardenfoot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 8px 10px;
+}
+.lawn {
+  flex: 1 1 calc(100% - 80px);
+  align-self: stretch;
+  min-width: 170px;
+  height: clamp(64px, 12.5vh, 112px);
+}
+.meter {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, var(--milch) 80%, transparent 81%),
+    conic-gradient(var(--tomate) var(--level), #e8dcc9 var(--level));
+}
+.meter.full {
+  background: var(--butter);
+  animation: rufen 0.9s ease-in-out infinite;
 }
 .stock {
   display: flex;
+  flex: 0 1 auto;
+  margin-right: auto;
+  min-width: 0;
   flex-wrap: wrap;
   gap: 4px 12px;
   padding: 4px 12px;
@@ -166,11 +298,20 @@
 }
 .garten .note {
   position: absolute;
-  bottom: calc(78px + var(--unten));
-  left: 50%;
   width: max-content;
-  transform: translateX(-50%);
+  margin: 0;
+  border-radius: 16px;
+  transform: translateY(-50%);
   pointer-events: none;
+}
+.garten .note::before {
+  content: '';
+  position: absolute;
+  top: calc(50% - 8px);
+  left: -9px;
+  border: solid transparent;
+  border-width: 8px 10px 8px 0;
+  border-right-color: var(--tinte);
 }
 .garten .panelwrap {
   background: rgba(58, 31, 61, 0.4);
@@ -219,6 +360,7 @@
   height: min(34vh, 300px);
 }
 .fieldtext {
+  text-wrap: balance;
   min-height: 1.5em;
   font-size: 19px;
   font-weight: 700;
@@ -240,34 +382,112 @@
     height: min(62vh, 400px);
   }
 }
-@media (max-width: 560px) {
+@media (max-width: 539px) {
   .orders {
     gap: 8px;
   }
   .order {
     flex: 1 1 0;
-    flex-direction: column;
-    gap: 2px;
+    gap: 6px;
     min-width: 0;
-    padding: 6px;
-    text-align: center;
+    min-height: 58px;
+    padding: 5px 8px;
   }
   .ordertext b {
     display: none;
   }
   .wants {
-    justify-content: center;
     font-size: 21px;
   }
-  .later {
-    position: absolute;
-    top: 0;
-    right: 0;
-    margin: 0;
+  /* The face, the fruit and the coins say it. */
+  .ready .wants {
+    font-size: 0;
   }
   .order .pay {
+    padding: 0 10px;
+  }
+  .later {
+    width: 34px;
+    margin-right: -8px;
+  }
+  /* Three customers: the fruit beside the face, what is there below. */
+  .orders:has(.order:nth-child(3)) .order {
+    flex-wrap: wrap;
+    align-content: space-between;
+    gap: 2px 3px;
+    justify-content: center;
+    min-height: 88px;
+    padding: 4px 4px 6px;
+  }
+  .orders:has(.order:nth-child(3)) .order > canvas {
+    zoom: 0.66;
+  }
+  .orders:has(.order:nth-child(3)) .ordertext {
+    flex: 0 0 auto;
+  }
+  .orders:has(.order:nth-child(3)) .wants {
+    font-size: 19px;
+  }
+  .orders:has(.order:nth-child(3)) .wants canvas {
+    zoom: 0.82;
+  }
+  .orders:has(.order:nth-child(3)) .got {
+    position: absolute;
+    right: 40px;
+    bottom: 18px;
+    left: 10px;
+  }
+  .orders:has(.order:nth-child(3)) .later {
+    position: absolute;
+    right: 0;
+    bottom: 2px;
+    width: 40px;
+    height: 44px;
+    margin: 0;
+  }
+  .orders:has(.order:nth-child(3)) .pay {
     width: 100%;
-    padding: 0 4px;
+  }
+  .sky {
+    height: clamp(66px, 10.5vh, 84px);
+    align-self: center;
+  }
+  .beds[data-n='5'],
+  .beds[data-n='6'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px 8px;
+  }
+  .beds[data-n='5'] .thirsty .bedlabel,
+  .beds[data-n='6'] .thirsty .bedlabel {
+    padding: 0 9px 3px;
+    font-size: 22px;
+  }
+  .beds[data-n='5'] .thirsty .bedlabel::before,
+  .beds[data-n='6'] .thirsty .bedlabel::before {
+    width: 11px;
+    height: 11px;
+    margin-right: 5px;
+  }
+  .beds[data-n='5'] .learns .bedlabel,
+  .beds[data-n='6'] .learns .bedlabel {
+    padding: 0 8px 3px;
+    font-size: 18px;
+  }
+  /* Many kinds get a line of their own. */
+  .stock:has(.have:nth-child(4)) {
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .stock:has(.have:nth-child(4)) canvas {
+    zoom: 0.72;
+  }
+  .stock:has(.have:nth-child(4)) + .quiet {
+    margin-left: auto;
+  }
+  .pulls .field {
+    height: min(29vh, 260px);
   }
 }
 @media (max-height: 560px) {
@@ -283,10 +503,6 @@
   height: 100%;
   pointer-events: none;
 }
-.feast {
-  width: 100%;
-  height: min(44vh, 300px);
-}
 /* Shows where to begin. */
 .bed.first .bedlabel {
   background: var(--butter);
@@ -295,5 +511,146 @@
 @keyframes hierhin {
   50% {
     transform: translate(-50%, 50%) scale(1.18);
+  }
+}
+.won {
+  display: grid;
+  gap: 12px;
+}
+.won .field {
+  height: min(48vh, 400px);
+}
+.won .fieldtext b {
+  font-size: 26px;
+}
+.panel.pulls h2 {
+  font-size: clamp(28px, 8vw, 44px);
+}
+.movesin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 4px 16px 4px 8px;
+  border-radius: 16px;
+  background: var(--butter);
+  font-size: 19px;
+  font-weight: 700;
+}
+.pages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+.page {
+  display: grid;
+  justify-items: center;
+  padding: 8px 6px 10px;
+  border-radius: 14px;
+  background: #fbeed6;
+  line-height: 1.2;
+}
+.page b {
+  font-size: 20px;
+}
+.page span {
+  font-size: 15px;
+}
+.pair {
+  display: flex;
+  align-items: flex-end;
+}
+.page.todo canvas {
+  filter: brightness(0);
+  opacity: 0.2;
+}
+/* Phone held sideways: everything moves up into fewer rows. */
+@media (max-height: 560px) and (min-width: 540px) {
+  .gardenview {
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    gap: 6px;
+    padding-top: calc(6px + var(--oben));
+    padding-bottom: calc(8px + var(--unten));
+  }
+  .gardenview h1 {
+    opacity: 0;
+  }
+  .hudrow,
+  .orders {
+    grid-area: 1 / 1;
+  }
+  .orders {
+    margin: 0 104px;
+  }
+  .orders .order {
+    flex: 0 1 190px;
+    gap: 6px;
+    min-width: 0;
+    padding: 2px 8px;
+  }
+  .ordertext b {
+    display: none;
+  }
+  .order .pay {
+    padding: 0 10px;
+  }
+  .orders:has(.order:nth-child(3)) .ready .wants {
+    font-size: 0;
+  }
+  .bed.thirsty .bedlabel {
+    font-size: 25px;
+  }
+  .bed.learns .bedlabel {
+    font-size: 21px;
+  }
+  .sky {
+    height: 62px;
+  }
+  .cloud {
+    width: 100px;
+    height: 60px;
+    font-size: 29px;
+  }
+  .beds[data-n] {
+    grid-template-columns: none;
+    grid-auto-columns: minmax(0, 230px);
+    grid-auto-flow: column;
+    justify-content: center;
+    grid-auto-rows: minmax(0, 1fr);
+    align-content: stretch;
+  }
+  .gardenfoot {
+    flex-wrap: nowrap;
+  }
+  .stock {
+    display: grid;
+    flex: none;
+    grid-template-columns: repeat(3, auto);
+    order: -1;
+    margin: 0;
+  }
+  .lawn {
+    flex: 1 1 0;
+    min-width: 120px;
+    height: 66px;
+  }
+  .meter {
+    width: 54px;
+    height: 54px;
+  }
+  .gather.pulls:not(.won) .field {
+    height: min(66vh, 300px);
+  }
+  .panel.won {
+    grid-template-columns: 1.2fr 1fr;
+    align-items: center;
+  }
+  .panel.won .fieldside {
+    display: contents;
+  }
+  .panel.won .field {
+    grid-row: 1 / 5;
+    height: min(80vh, 340px);
   }
 }
