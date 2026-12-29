@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shows which facts are known.
 - **Rolle, Kloß!**, an endless runner on a dinner table. The dumpling grows with
   every right answer; the third one makes it a giant that hunts golden pots.
+  There are peas to jump for on the way to the plates.
   Every table has its own twist: pudding and cakes, rolling apples, a bridge of
   biscuits over cocoa, and a midnight on which everything is light.
 - **Naschgarten**, a garden whose beds are multiplications. They grow with right
