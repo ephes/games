@@ -376,6 +376,140 @@ export function jam(c: Ctx, look: number): void {
   c.fill();
 }
 
+/** Cups on cups, twice as high as a cake; only a jelly carries over it. */
+export function tower(c: Ctx, look: number): void {
+  shadow(c, 1.15);
+  const mug = (x: number, y: number, n: number): void => {
+    const [light, dark, band] = CUPS[(look + n) % CUPS.length]!;
+    c.save();
+    c.translate(x, y);
+    c.strokeStyle = dark;
+    c.lineWidth = 0.11;
+    c.beginPath();
+    c.arc(0.42, -0.36, 0.17, -1.5, 1.6);
+    c.stroke();
+    c.fillStyle = across(c, -0.45, 0.45, light, light, dark);
+    box(c, -0.44, -0.72, 0.88, 0.72, [0.05, 0.05, 0.2, 0.2]);
+    c.fill();
+    c.fillStyle = band;
+    box(c, -0.44, -0.47, 0.88, 0.15);
+    c.fill();
+    c.fillStyle = dark;
+    oval(c, 0, -0.72, 0.44, 0.09);
+    c.fill();
+    c.restore();
+  };
+  mug(-0.48, 0, 0);
+  mug(0.48, 0, 1);
+  mug(0, -0.74, 2);
+  mug(0, -1.48, 1);
+}
+
+/** A trembling jelly. `press` is 1 right after somebody bounced off. */
+export function jelly(c: Ctx, time: number, look: number, press = 0): void {
+  shadow(c, 1.1);
+  c.fillStyle = '#fffaf0';
+  oval(c, 0, -0.05, 1.05, 0.22);
+  c.fill();
+  const [light, mid, dark] = [
+    ['#ff9aa8', '#e8335a', '#a3123a'],
+    ['#ffe58a', '#f7a823', '#c26a0a'],
+    ['#c9f08a', '#6fb52e', '#3f7a1c']
+  ][look % 3]!;
+  c.save();
+  const beat = Math.sin(time * 9 + look) * 0.05;
+  c.scale(1 + press * 0.25 - beat, 1 - press * 0.5 + beat);
+  c.transform(1, 0, Math.sin(time * 7 + look) * 0.07, 1, 0, 0);
+  c.globalAlpha *= 0.93;
+  c.fillStyle = down(c, -1.05, 0, light!, mid!, dark!);
+  c.beginPath();
+  c.moveTo(-0.92, -0.08);
+  c.bezierCurveTo(-0.82, -0.5, -0.72, -0.95, -0.42, -1.02);
+  c.quadraticCurveTo(0, -1.14, 0.42, -1.02);
+  c.bezierCurveTo(0.72, -0.95, 0.82, -0.5, 0.92, -0.08);
+  c.quadraticCurveTo(0, 0.16, -0.92, -0.08);
+  c.fill();
+  c.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+  c.lineWidth = 0.07;
+  c.lineCap = 'round';
+  c.beginPath();
+  for (const x of [-0.5, -0.17, 0.17, 0.5]) {
+    c.moveTo(x * 0.75, -0.9);
+    c.quadraticCurveTo(x * 1.25, -0.5, x * 1.4, -0.12);
+  }
+  c.stroke();
+  c.fillStyle = 'rgba(255, 255, 255, 0.75)';
+  oval(c, -0.32, -0.86, 0.2, 0.07, -0.3);
+  c.fill();
+  // A dab of cream.
+  c.fillStyle = '#fffaf0';
+  for (const [x, y, q] of [
+    [-0.16, -1.06, 0.16],
+    [0.16, -1.06, 0.16],
+    [0, -1.2, 0.17]
+  ] as const) {
+    circle(c, x, y, q);
+    c.fill();
+  }
+  c.restore();
+}
+
+/** The big cake at the end of a table, as wide as all three lanes. */
+export function torte(c: Ctx, time: number): void {
+  shadow(c, 3.6, 0.35);
+  c.fillStyle = '#e4d9c8';
+  oval(c, 0, -0.06, 3.5, 0.42);
+  c.fill();
+  const tiers = [
+    [3.1, 0, 1.7, '#e87f9a', '#c9506f'],
+    [2.2, -1.7, 1.45, '#fff3dc', '#e3cfae'],
+    [1.3, -3.15, 1.25, '#8fc4cf', '#5f9dab']
+  ] as const;
+  for (const [w, y, h, light, dark] of tiers) {
+    c.fillStyle = across(c, -w, w, dark, light, light, dark);
+    box(c, -w, y - h, 2 * w, h, [0.12, 0.12, 0.25, 0.25]);
+    c.fill();
+    // Layers of filling, then icing that runs down.
+    c.fillStyle = 'rgba(110, 50, 40, 0.28)';
+    box(c, -w, y - h * 0.42, 2 * w, 0.14);
+    c.fill();
+    c.fillStyle = '#fffaf0';
+    oval(c, 0, y - h, w, 0.24);
+    c.fill();
+    const n = Math.round(w * 4);
+    for (let i = 0; i < n; i++) {
+      const x = -w + ((i + 0.5) * 2 * w) / n;
+      box(
+        c,
+        x - w / n,
+        y - h - 0.02,
+        (2 * w) / n,
+        0.3 + ((i * 7) % 5) * 0.09,
+        w / n
+      );
+      c.fill();
+    }
+    c.fillStyle = '#d8402f';
+    for (let i = 0; i < n; i += 2) {
+      circle(c, -w + ((i + 1) * 2 * w) / n, y - h - 0.1, 0.17);
+      c.fill();
+    }
+  }
+  // Candles.
+  for (const x of [-0.75, 0, 0.75]) {
+    c.fillStyle = '#ffd36b';
+    box(c, x - 0.09, -5.25, 0.18, 0.85, 0.05);
+    c.fill();
+    c.fillStyle = '#ff9d2e';
+    const f = Math.sin(time * 11 + x * 5) * 0.05;
+    c.beginPath();
+    c.moveTo(x + f, -5.8);
+    c.quadraticCurveTo(x + 0.2, -5.4, x, -5.25);
+    c.quadraticCurveTo(x - 0.2, -5.4, x + f, -5.8);
+    c.fill();
+  }
+}
+
 /** Lies across the lane; jump over it. */
 export function cucumber(c: Ctx, look: number): void {
   c.save();

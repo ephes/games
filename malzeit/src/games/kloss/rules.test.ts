@@ -3,6 +3,7 @@ import { type Facts, grade, Trainer } from '../../core/tasks.ts';
 import {
   CAKE,
   type Event,
+  GROW,
   type Item,
   type Lane,
   type Mode,
@@ -140,6 +141,15 @@ describe('Rolle, Kloß!', () => {
     expect(run.hearts).toBe(3);
   });
 
+  it('gives a heart back for every right answer when it is cosy', () => {
+    const { run } = start('gemuetlich', 3);
+    until(run, () => run.gate !== null);
+    run.hearts = 2;
+    run.take((run.gate!.answers.indexOf(run.gate!.task.result) - 1) as Lane);
+    until(run, () => run.gate === null);
+    expect(run.hearts).toBe(3);
+  });
+
   it('lets full speed shorten the wait', () => {
     const wait = (boost: boolean): number => {
       const { run } = start('flott', 3);
@@ -154,12 +164,104 @@ describe('Rolle, Kloß!', () => {
     expect(wait(true)).toBeLessThan(wait(false) * 0.6);
   });
 
+  it('goes straight to a plate that is tapped', () => {
+    const { run, trainer } = start('gemuetlich', 6);
+    expect(run.take(1)).toBe(false);
+    until(run, () => run.gate !== null);
+    const { answers, task } = run.gate!;
+    expect(run.take((answers.indexOf(task.result) - 1) as Lane)).toBe(true);
+    expect(run.gate!.boost).toBe(true);
+    until(run, () => run.gate === null);
+    expect(trainer.right).toBe(1);
+  });
+
   it('uses the lid once', () => {
     const { run } = start('flott', 3);
     run.shield = true;
     for (let n = 0; n < 60 * 60 && run.shield; n++) run.step();
     expect(run.shield).toBe(false);
     expect(run.hearts).toBe(3);
+  });
+
+  describe('growing', () => {
+    /** Rolls until plate number `n` lies right ahead, all right so far. */
+    function before(n: number, seed = 5): Run {
+      const { run } = start('gemuetlich', seed);
+      for (let i = 1; ; i++) {
+        until(run, () => run.gate !== null);
+        if (i === n) return run;
+        choose(run, true);
+        until(run, () => run.gate === null);
+      }
+    }
+    function choose(run: Run, right: boolean): void {
+      const good = run.gate!.answers.indexOf(run.gate!.task.result);
+      const lane = (right ? good : (good + 1) % 3) - 1;
+      while (run.lane !== lane) run.steer(lane > run.lane ? 1 : -1);
+    }
+
+    it('makes a giant with the third right answer', () => {
+      const run = before(GROW);
+      expect(run.size).toBe(2);
+      expect(run.giant).toBe(false);
+      // What waits behind the plates can be seen before.
+      expect(run.items.some(i => i.kind === 'torte')).toBe(true);
+      choose(run, true);
+      until(run, () => run.gate === null);
+      expect(run.giant).toBe(true);
+    });
+
+    it('lets the giant roll everything over, up to the next table', () => {
+      for (let seed = 1; seed <= 10; seed++) {
+        const run = before(GROW, seed);
+        choose(run, true);
+        until(run, () => run.giant);
+        run.safe = 0;
+        run.events = [];
+        const { hearts, peas, time } = run;
+        while (run.giant) run.step();
+        expect(run.hearts).toBe(hearts);
+        expect(run.events.some(e => e.is === 'hit')).toBe(false);
+        expect(run.smashed).toBeGreaterThan(30);
+        expect(run.peas).toBe(peas + run.smashed);
+        expect(run.stage).toBe(1);
+        expect(run.size).toBe(0);
+        // Long enough to enjoy, short enough to calculate on.
+        expect(run.time - time).toBeGreaterThan(4);
+        expect(run.time - time).toBeLessThan(9);
+      }
+    });
+
+    it('keeps its size after a mistake and puts the feast off', () => {
+      const run = before(GROW);
+      choose(run, false);
+      until(run, () => run.gate === null);
+      expect(run.giant).toBe(false);
+      expect(run.size).toBe(2);
+      expect(run.items.some(i => /tower|torte/.test(i.kind))).toBe(false);
+      until(run, () => run.gate !== null);
+      expect(run.items.some(i => i.kind === 'torte')).toBe(true);
+    });
+  });
+
+  it('carries over the towers with a jelly', () => {
+    for (const mode of ['gemuetlich', 'flott'] as const)
+      for (let seed = 1; seed <= 20; seed++) {
+        const { run } = start(mode, seed);
+        until(run, () => run.items.some(i => i.kind === 'tower'));
+        const tower = run.items.find(i => i.kind === 'tower')!;
+        const jelly = run.items.find(i => i.kind === 'jelly')!;
+        until(run, () => run.gate === null && run.dist > jelly.z - 6);
+        while (run.lane !== jelly.lane)
+          run.steer(jelly.lane > run.lane ? 1 : -1);
+        // Also somebody who jumps in front of it.
+        if (seed % 2) run.up();
+        const { hearts } = run;
+        until(run, () => run.dist > jelly.z);
+        run.safe = 0;
+        while (run.dist < tower.z + 1) run.step();
+        expect(run.hearts, `${mode} ${seed}`).toBe(hearts);
+      }
   });
 
   describe('cakes', () => {

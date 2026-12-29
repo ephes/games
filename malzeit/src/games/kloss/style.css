@@ -11,6 +11,38 @@
     var(--dill)
   );
 }
+/* Below the hearts, clear of the task in the middle. */
+.grown {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 6px 5px;
+  margin-top: 8px;
+  border-radius: 20px;
+  background: var(--milch);
+}
+.grown i {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--tinte);
+  border-radius: 50%;
+  background: none;
+}
+.grown i:nth-child(2) {
+  width: 19px;
+  height: 19px;
+}
+.grown i:nth-child(3) {
+  width: 26px;
+  height: 26px;
+}
+.grown .full {
+  background: #f3d88c;
+}
+.grown.giant i {
+  background: var(--tomate);
+}
 .skins {
   display: flex;
   align-items: center;

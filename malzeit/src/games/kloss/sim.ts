@@ -6,6 +6,10 @@ import { choices, type Rnd, type Task } from '../../core/tasks.ts';
  * turns: while a task is open there is nothing to dodge, so that there is
  * time to think. Long cakes can be rolled along on top, up a board or with a
  * jump; next to one there is no way into its lane.
+ *
+ * Every right answer makes the dumpling grow. The third one makes it a giant
+ * that nothing can stop: it rolls everything over that stands behind the
+ * plates, right through a big cake and onto the next table.
  */
 
 export const DT = 1 / 60;
@@ -13,17 +17,45 @@ export const LANE = 2;
 const GRAVITY = 27;
 const JUMP = 9.2;
 const SQUASH = 0.7;
+/** A jelly throws up to three metres high, for one second. */
+const BOUNCE = 13.5;
+/** Time from a jelly to the towers it carries over, in seconds. */
+const OVER = 0.5;
 /** Rolls up edges as high as this without a bump. */
 const STEP = 0.45;
 /** Nothing further away than this is ever drawn. */
 export const VIEW = 70;
+/** The plates are never drawn further away than this. */
+export const PLATES = 56;
 /** Height of a cake and length of the board that leads up to it. */
 export const CAKE = 1.4;
 export const RAMP = 3.6;
+/** Right answers until the dumpling is a giant. */
+export const GROW = 3;
+/** Pace of a giant, and how far to both sides it rolls things over. */
+const GIANT = 1.5;
+const WIDE = 2.5;
+/** Rows of dishes in front of the big cake, and metres between them. */
+const FEAST = 18;
+const ROW = 5;
 
 export type Lane = -1 | 0 | 1;
-/** `block` dodge, `low` jump over, `high` get flat below, `cake` climb. */
-export type Kind = 'block' | 'low' | 'high' | 'cake' | 'pea' | 'lid' | 'magnet';
+/**
+ * `block` dodge, `low` jump over, `high` get flat below, `cake` climb,
+ * `jelly` bounces, `tower` only a jelly carries over it, `torte` is the end
+ * of a table and only for giants.
+ */
+export type Kind =
+  | 'block'
+  | 'low'
+  | 'high'
+  | 'cake'
+  | 'jelly'
+  | 'tower'
+  | 'torte'
+  | 'pea'
+  | 'lid'
+  | 'magnet';
 export interface Item {
   z: number;
   lane: Lane;
@@ -54,11 +86,14 @@ export type Event =
   | { is: 'wrong'; lane: Lane; rightLane: Lane; task: Task }
   | { is: 'pea'; lane: Lane; y: number }
   | { is: 'hit'; item: Item; shield: boolean }
+  | { is: 'smash'; item: Item; count: number }
+  | { is: 'giant' }
   | {
       is:
         | 'jump'
         | 'squash'
         | 'land'
+        | 'bounce'
         | 'boost'
         | 'climb'
         | 'bonk'
@@ -67,7 +102,7 @@ export type Event =
         | 'over';
     }
   | { is: 'heart' }
-  | { is: 'stage'; stage: number };
+  | { is: 'stage'; stage: number; smashed: number };
 
 export interface Rules {
   hearts: number;
@@ -75,14 +110,13 @@ export interface Rules {
   top: number;
   /** Factor on the time to think. */
   think: number;
+  /** Right answers in a row that give a lost heart back. */
+  heal: number;
 }
 export const RULES: Record<Mode, Rules> = {
-  gemuetlich: { hearts: 5, start: 10, top: 15, think: 1 },
-  flott: { hearts: 3, start: 12, top: 21, think: 0.8 }
+  gemuetlich: { hearts: 5, start: 11.5, top: 17, think: 1, heal: 1 },
+  flott: { hearts: 3, start: 13.5, top: 23, think: 0.8, heal: 5 }
 };
-/** Tasks from one table setting to the next. */
-export const PER_STAGE = 6;
-
 export interface Teacher {
   next(): Task;
   answer(t: Task, value: number, o: { ms?: number }): boolean;
@@ -112,6 +146,12 @@ export class Run {
   streak = 0;
   solved = 0;
   stage = 0;
+  /** Right answers since the last time it was a giant. */
+  size = 0;
+  giant = false;
+  /** Things rolled over by this giant, and in the whole run. */
+  smashed = 0;
+  toppled = 0;
   over = false;
   items: Item[] = [];
   gate: Gate | null = null;
@@ -178,13 +218,52 @@ export class Run {
     return end + this.pace * 0.75;
   }
 
+  /** Dishes in all lanes for the giant, and a cake as wide as the table. */
+  private feast(z: number): void {
+    const lanes: Lane[] = [-1, 0, 1];
+    const rows: Kind[][] = [
+      ['tower', 'block', 'tower'],
+      ['low', 'low', 'low'],
+      ['block', 'tower', 'block'],
+      ['high', 'high', 'high'],
+      ['block', 'block', 'block'],
+      ['jelly', 'tower', 'jelly']
+    ];
+    for (let i = 0; i < FEAST; i++, z += ROW)
+      lanes.forEach((l, n) => this.add(rows[i % rows.length]![n]!, z, l));
+    this.add('torte', z + ROW, 0);
+  }
+
+  /** Over a wall of towers with the help of a jelly. */
+  private leap(z: number): number {
+    const lanes: Lane[] = [-1, 0, 1];
+    const at = lanes[this.int(3)]!;
+    for (const l of lanes) {
+      this.add(l === at ? 'jelly' : 'block', z, l);
+      this.add('tower', z + this.pace * OVER, l);
+    }
+    // Peas along the flight.
+    for (let p = 1; p < 9; p++) {
+      const t = p / 9;
+      this.add(
+        'pea',
+        z + this.pace * t,
+        at,
+        BOUNCE * t - (GRAVITY / 2) * t * t
+      );
+    }
+    return z + this.pace * 2;
+  }
+
   /** Lays `rows` rows of obstacles from `z` on; returns where they end. */
-  private stretch(z: number, rows: number): number {
+  private stretch(
+    z: number,
+    rows: number,
+    end: 'plain' | 'leap' | 'buffet' = 'plain'
+  ): number {
     // Time between two rows: always enough for two lanes and a jump.
     const gap = Math.max(1.05, 1.55 - this.solved * 0.02) * this.pace;
     let peaLane = (this.int(3) - 1) as Lane;
-    // The third task and every second one after it open a buffet.
-    const cakes = this.solved >= 1 && this.solved % 2 === 1;
     for (let i = 0; i < rows; i++, z += gap) {
       const lanes: Lane[] = [-1, 0, 1];
       const free = lanes[this.int(3)]!;
@@ -223,13 +302,14 @@ export class Run {
       if (this.rnd() < 0.09)
         this.add(this.rnd() < 0.5 ? 'lid' : 'magnet', z + gap / 2, free, 0.3);
     }
-    return cakes ? this.buffet(z) : z - gap * 0.35;
+    if (end === 'buffet') return this.buffet(z);
+    return (end === 'leap' ? this.leap(z) : z) - gap * 0.35;
   }
 
   private ask(): void {
     const task = this.teacher.next();
     const think = this.teacher.thinkTime(task) * this.rules.think;
-    const z = this.dist + Math.max(VIEW, this.pace * think);
+    const z = this.dist + Math.max(PLATES, this.pace * think);
     this.gate = {
       z,
       task,
@@ -241,17 +321,25 @@ export class Run {
     // Something to do on the way, but nothing that hints at an answer, and
     // the last bit belongs to the plates.
     const until = z - this.pace * 2;
+    const hop = this.dist + VIEW * 0.5;
+    if (this.size === 1 && hop < until) this.add('jelly', hop, this.lane);
     let lane = this.lane;
     for (let at = this.dist + VIEW * 0.4; at < until; at += this.pace * 0.9) {
       for (let p = 0; p < 3; p++)
         if (at + p * 1.5 < until) this.add('pea', at + p * 1.5, lane);
       lane = (lane === 0 ? (this.int(2) ? 1 : -1) : 0) as Lane;
     }
-    this.taskAt = this.stretch(
-      z + this.pace * 1.4,
-      Math.min(4, 2 + Math.floor(this.solved / 8))
-    );
+    // Behind the third plate waits the feast, for all to see.
+    this.taskAt = Infinity;
+    if (this.size === GROW - 1) this.feast(z + this.pace * 1.3);
+    else this.goOn(z + this.pace * 1.4, this.size ? 'buffet' : 'leap');
     this.events.push({ is: 'task', gate: this.gate });
+  }
+
+  private goOn(z: number, end: 'plain' | 'leap' | 'buffet'): void {
+    const rows =
+      Math.min(3, 1 + Math.floor(this.solved / 9)) + (this.lesson > 0 ? 1 : 0);
+    this.taskAt = this.stretch(z, rows, end);
   }
 
   // --- Steering -------------------------------------------------------------
@@ -271,22 +359,31 @@ export class Run {
 
   /** Jump, or roll at full speed when a task is open and the answer clear. */
   up(): void {
-    if (this.over || this.lesson > 0) return;
-    if (this.gate && this.clearAhead()) {
-      if (!this.gate.boost) {
-        this.gate.boost = true;
-        this.events.push({ is: 'boost' });
-      }
-      return;
-    }
+    if (this.over || this.lesson > 0 || this.giant) return;
+    if (this.take(this.lane)) return;
     if (this.y > this.floor) return;
     this.vy = JUMP;
     this.flat = 0;
     this.events.push({ is: 'jump' });
   }
 
+  /** Straight to this plate at full speed, if nothing is in the way. */
+  take(lane: Lane): boolean {
+    const g = this.gate;
+    if (!g || this.over || this.lesson > 0 || !this.clearAhead()) return false;
+    if (lane !== this.lane) {
+      this.lane = lane;
+      g.decided = this.time;
+    }
+    if (!g.boost) {
+      g.boost = true;
+      this.events.push({ is: 'boost' });
+    }
+    return true;
+  }
+
   down(): void {
-    if (this.over || this.lesson > 0) return;
+    if (this.over || this.lesson > 0 || this.giant) return;
     if (this.y > this.floor) this.vy = Math.min(this.vy, -JUMP * 1.4);
     this.flat = SQUASH;
     this.events.push({ is: 'squash' });
@@ -313,7 +410,7 @@ export class Run {
   clearAhead(): boolean {
     return !this.items.some(
       i =>
-        /block|low|high|cake/.test(i.kind) &&
+        /block|low|high|cake|tower/.test(i.kind) &&
         !i.gone &&
         i.z + i.len > this.dist - 1 &&
         i.z < (this.gate?.z ?? Infinity)
@@ -330,7 +427,7 @@ export class Run {
       this.speed *= 0.9;
       return;
     }
-    const boost = this.gate?.boost ? 2.6 : 1;
+    const boost = this.gate?.boost ? 2.6 : this.giant ? GIANT : 1;
     const wish = this.pace * boost * (this.safe > 1 ? 0.55 : 1);
     this.speed += (wish - this.speed) * 0.07;
     this.dist += this.speed * DT;
@@ -377,13 +474,17 @@ export class Run {
         streak: this.streak,
         boost: g.boost
       });
-      if (this.streak % 5 === 0 && this.hearts < this.rules.hearts) {
+      if (
+        this.streak % this.rules.heal === 0 &&
+        this.hearts < this.rules.hearts
+      ) {
         this.hearts++;
         this.events.push({ is: 'heart' });
       }
-      if (this.solved % PER_STAGE === 0) {
-        this.stage++;
-        this.events.push({ is: 'stage', stage: this.stage });
+      if (++this.size === GROW) {
+        this.giant = true;
+        this.smashed = 0;
+        this.events.push({ is: 'giant' });
       }
       return;
     }
@@ -396,6 +497,11 @@ export class Run {
     });
     this.lesson = 3.2;
     this.safe = 1.2;
+    if (this.size === GROW - 1) {
+      // The feast waits for the next right answer.
+      this.items = this.items.filter(i => i.z < this.dist);
+      this.goOn(this.dist + this.pace * 1.6, 'plain');
+    }
     this.lose();
   }
 
@@ -431,10 +537,39 @@ export class Run {
     }
   }
 
+  /** Through the big cake onto the next table, as small as at the start. */
+  private nextTable(): void {
+    this.giant = false;
+    this.size = 0;
+    this.stage++;
+    this.safe = 1;
+    this.items = [];
+    this.goOn(this.dist + this.pace * 1.9, 'plain');
+    this.events.push({
+      is: 'stage',
+      stage: this.stage,
+      smashed: this.smashed
+    });
+  }
+
+  private smash(i: Item): void {
+    i.gone = true;
+    this.smashed++;
+    this.toppled++;
+    this.peas++;
+    this.events.push({ is: 'smash', item: i, count: this.smashed });
+  }
+
   private touch(i: Item): void {
     if (i.kind === 'cake') return;
     const dz = i.z - this.dist;
     const dx = Math.abs(i.lane * LANE - this.x);
+    if (this.giant && i.kind !== 'pea') {
+      if (dz > 1.2 || (dx > WIDE && i.kind !== 'torte')) return;
+      if (i.kind === 'torte') this.nextTable();
+      else this.smash(i);
+      return;
+    }
     if (i.kind === 'pea') {
       const pull = this.magnet > 0 && dz < 5;
       if (
@@ -458,6 +593,16 @@ export class Run {
       this.events.push({ is: i.kind });
       return;
     }
+    if (i.kind === 'jelly') {
+      // Also catches someone who jumped onto it.
+      if (this.vy > 0 || this.y > 1.7) return;
+      this.vy = BOUNCE;
+      this.y = Math.max(this.y, 0.1);
+      this.flat = 0;
+      this.events.push({ is: 'bounce' });
+      return;
+    }
+    if (i.kind === 'tower' && this.y > 2) return;
     if (i.kind === 'low' && this.y > STEP) return;
     if (i.kind === 'high' && this.flat > 0 && this.y < 0.3) return;
     if (this.safe > 0) return;
