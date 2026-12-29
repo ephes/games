@@ -193,14 +193,16 @@ export function bed(
   c: Ctx,
   w: number,
   h: number,
-  b: Pick<Bed, 'a' | 'b' | 'crop' | 'giant'> | null,
+  b: Pick<Bed, 'a' | 'b' | 'crop' | 'giant' | 'gold'> | null,
   look: BedLook
 ): void {
   const { rim, ch, size, x, y } = places(w, h, b?.a ?? 5, b?.b ?? 5);
   c.fillStyle = 'rgba(58, 60, 20, 0.22)';
   box(c, 0, rim * 0.6, w, h - rim * 0.6, rim * 1.2);
   c.fill();
-  c.fillStyle = down(c, 0, h, '#c98d52', '#9a6231');
+  c.fillStyle = b?.gold
+    ? down(c, 0, h, '#ffe28a', '#e0a01c')
+    : down(c, 0, h, '#c98d52', '#9a6231');
   box(c, 0, 0, w, h - rim * 0.7, rim);
   c.fill();
   c.fillStyle = down(c, rim, h, '#6f4526', '#5a3519');
@@ -255,6 +257,19 @@ export function bed(
       c.scale(size, size);
       plantAt(c, b.crop, look.growth, Math.sin(look.time * 1.7 + i * 0.7 + r));
       c.restore();
+    }
+  }
+  if (b.gold) {
+    c.fillStyle = '#fff3b8';
+    for (let i = 0; i < 7; i++) {
+      const s = Math.max(0, Math.sin(look.time * 2.2 + i * 2.1)) * rim * 1.5;
+      const px = rim * 2 + hash(i + 2) * (w - rim * 4);
+      const py = rim * 2 + hash(i + 21) * (h - rim * 5);
+      const k = s * 0.24;
+      // prettier-ignore
+      poly(c, px, py - s, px + k, py - k, px + s, py, px + k, py + k,
+        px, py + s, px - k, py + k, px - s, py, px - k, py - k);
+      c.fill();
     }
   }
 }

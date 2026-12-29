@@ -9,6 +9,7 @@ import * as draw from './draw.ts';
 import * as g from './garden.ts';
 import { type Area, Front, type Spot, spring } from './joy.ts';
 import { Lawn } from './lawn.ts';
+import { meadow, PLACES } from './meadow.ts';
 import { Pull } from './pull.ts';
 import './style.css';
 
@@ -64,6 +65,15 @@ const friendIcon = (id: string, size: number): HTMLCanvasElement =>
     c.translate(0, 0.46);
     animal(c, id, { time: 1 });
   });
+/** How much rain a bed had, and how much it still wants. */
+const dropRow = (need: number, had: number): HTMLElement =>
+  el(
+    'span',
+    { class: 'drops', role: 'img', 'aria-label': `noch ${need - had} gießen` },
+    ...Array.from({ length: need }, (_, i) =>
+      el('i', { class: i < had ? 'had' : '' })
+    )
+  );
 
 /** The task in the middle of a cloud, and which bed waits for it. */
 interface Thirst {
@@ -79,8 +89,16 @@ function mount(root: HTMLElement, app: App): () => void {
   // Saved at once, so that the orders stay the ones that were shown first.
   let garden = store.update('garten', g.readGarden, x => {
     g.fillOrders(x, Math.random);
-    g.welcome(x, trainer.next(), Date.now());
+    g.welcome(x, trainer.next());
   });
+
+  /** Tasks that were offered or drawn, but not solved; clouds ask them. */
+  const rest: Task[] = [];
+  const two = (): [Task, Task] => {
+    const pair = g.twoTasks(() => trainer.next(), rest);
+    rest.splice(0, rest.length - 6);
+    return pair;
+  };
 
   /** Changes the garden as it is stored now, also by another tab. */
   function change<T>(edit: (x: g.Garden) => T): T {
@@ -128,12 +146,16 @@ function mount(root: HTMLElement, app: App): () => void {
       );
     }
   });
-  const stock = el('div', { class: 'stock', 'aria-label': 'Vorrat' });
   const panel = el('div', { class: 'panelwrap' });
   const shopButton = el(
     'button',
     { type: 'button', class: 'go small', onclick: () => shop() },
     'Laden'
+  );
+  const homeButton = el(
+    'button',
+    { type: 'button', class: 'quiet solid', onclick: () => home() },
+    'Wiese'
   );
   root.append(
     back,
@@ -157,31 +179,20 @@ function mount(root: HTMLElement, app: App): () => void {
       el(
         'div',
         { class: 'gardenfoot' },
+        el('div', { class: 'talk' }, note),
         lawn,
         meter,
-        stock,
-        el(
-          'button',
-          { type: 'button', class: 'quiet solid', onclick: () => book() },
-          'Buch'
-        ),
+        homeButton,
         shopButton
       )
     ),
     front,
-    note,
     panel
   );
 
   let noteTimer = 0;
   function say(text: string, ms = 2200): void {
     note.textContent = text;
-    // Moritz says it, beside him.
-    const a = area(lawn);
-    const m = grass.moritz(a);
-    note.style.left = `${m.x + m.w + 8}px`;
-    note.style.top = `${a.y + a.h / 2}px`;
-    note.style.maxWidth = `${size[0] - m.x - m.w - 22}px`;
     note.classList.add('show');
     clearTimeout(noteTimer);
     noteTimer = window.setTimeout(() => note.classList.remove('show'), ms);
@@ -190,22 +201,20 @@ function mount(root: HTMLElement, app: App): () => void {
   // --- The garden -------------------------------------------------------------
 
   let bedViews: HTMLCanvasElement[] = [];
-  const now = (): number => Date.now();
-
   /** Seconds this garden has been watched. */
   let time = 0;
   /** Beds that shoot up after rain, by place: what was seen and when. */
   const swell = new Map<number, { from: number; at: number }>();
   function shown(i: number, b: g.Bed): number {
     const s = swell.get(i);
-    const real = g.growth(b, now());
+    const real = g.growth(b);
     if (!s) return real;
     const q = (time - s.at) / 0.7;
     if (q >= 1) swell.delete(i);
     return q < 0 ? s.from : s.from + (real - s.from) * spring(q);
   }
   const isRipe = (i: number, b: g.Bed | null): boolean =>
-    !!b && b.ripe <= now() && !swell.has(i);
+    !!b && g.ripe(b) && !swell.has(i);
 
   /** Everything about a bed that changes while it grows. */
   function dress(i: number): void {
@@ -217,17 +226,23 @@ function mount(root: HTMLElement, app: App): () => void {
     if (dry) e.classList.add(dry.missed ? 'learns' : 'thirsty');
     if (b?.giant) e.classList.add('giant');
     if (!b && g.giantReady(garden)) e.classList.add('first');
-    e.querySelector('.bedlabel')!.textContent = !b
-      ? 'Säen'
-      : ripe
-        ? b.giant
-          ? 'Ziehen!'
-          : 'Ernten!'
-        : dry
-          ? `${dry.task.a} · ${dry.task.b}${dry.missed ? ` = ${dry.task.result}` : ''}`
-          : 'Gießen';
+    e.querySelector('.bedlabel')!.replaceChildren(
+      !b
+        ? 'Säen'
+        : ripe
+          ? b.giant
+            ? 'Ziehen!'
+            : 'Ernten!'
+          : dry
+            ? `${dry.task.a} · ${dry.task.b}${dry.missed ? ` = ${dry.task.result}` : ''}`
+            : dropRow(g.needs(b), b.drops)
+    );
     (e.querySelector('.bedtask') as HTMLElement).hidden = !ripe || !!b?.giant;
   }
+
+  /** Who lives here and still wishes for something. */
+  const wishing = (): g.Animal[] =>
+    g.residents(garden).filter(a => !garden.wishes.includes(a.id));
 
   function render(): void {
     coins.textContent = String(garden.coins);
@@ -312,25 +327,16 @@ function mount(root: HTMLElement, app: App): () => void {
       })
     );
     garden.beds.forEach((_, i) => dress(i));
-    stock.replaceChildren(
-      ...garden.crops.map(id =>
-        el(
-          'span',
-          {
-            class: 'have',
-            'aria-label': `${garden.stock[id] ?? 0} ${g.cropOf(id).name}`
-          },
-          fruitIcon(id, 30),
-          String(garden.stock[id] ?? 0)
-        )
-      )
-    );
     const cheapest = Math.min(
       g.bedPrice(garden) ?? Infinity,
       ...g.CROPS.filter(c => !garden.crops.includes(c.id)).map(c => c.price),
       ...g.HELPERS.filter(h => !garden.helpers.includes(h.id)).map(h => h.price)
     );
     shopButton.classList.toggle('calls', garden.coins >= cheapest);
+    homeButton.classList.toggle(
+      'calls',
+      wishing().some(a => garden.coins >= a.price)
+    );
     const need = g.seedsFor(garden);
     meter.classList.toggle('full', garden.seeds >= need);
     meter.style.setProperty('--level', `${(garden.seeds / need) * 100}%`);
@@ -385,8 +391,6 @@ function mount(root: HTMLElement, app: App): () => void {
   // --- Clouds ----------------------------------------------------------------------
 
   let thirst: Thirst | null = null;
-  /** A task whose bed got ripe meanwhile, or that was left; it is asked next. */
-  let waiting: Task | null = null;
   /** When the next bed gets thirsty. */
   let thirstAt = 0.4;
   let watered = 0;
@@ -396,8 +400,7 @@ function mount(root: HTMLElement, app: App): () => void {
   /** The clouds go to this bed. */
   function ask(at: number): void {
     const old = thirst;
-    const task = old?.task ?? waiting ?? trainer.next();
-    waiting = null;
+    const task = old?.task ?? rest.shift() ?? trainer.next();
     thirst = { at, task, since: performance.now(), missed: !!old?.missed };
     if (old) dress(old.at);
     dress(at);
@@ -430,16 +433,17 @@ function mount(root: HTMLElement, app: App): () => void {
   function look(): void {
     if (thirst) {
       const b = garden.beds[thirst.at];
-      if (b && b.ripe > now()) return;
-      const next = g.thirstiest(garden, now());
+      if (b && !g.ripe(b)) return;
+      const next = g.thirstiest(garden);
       if (next >= 0) {
         ask(next);
         return;
       }
-      if (!thirst.missed) waiting = thirst.task;
+      // The bed got its rain in another way; the task is asked again later.
+      if (!thirst.missed) rest.unshift(thirst.task);
       clearSky();
     } else if (time > thirstAt && !panel.childElementCount) {
-      const next = g.thirstiest(garden, now());
+      const next = g.thirstiest(garden);
       if (next >= 0) ask(next);
     }
   }
@@ -480,7 +484,7 @@ function mount(root: HTMLElement, app: App): () => void {
     thirstAt = time + (calm ? 0.2 : 1.1);
     const full = change(x => {
       const before = g.giantReady(x);
-      g.water(x, at, now());
+      g.water(x, at, !missed);
       if (!missed) g.learn(x);
       return !before && g.giantReady(x);
     });
@@ -490,8 +494,9 @@ function mount(root: HTMLElement, app: App): () => void {
       effects.pour(from, area(beds.children[at]!), u, () => audio.rain(1));
     }
     if (keyboard) (beds.children[at] as HTMLElement).focus();
+    if (!missed && garden.helpers.includes('bienen')) fly(from, 1);
     if (full) seedReady();
-    if (!missed && ++watered % 5 === 0) shower();
+    if (!missed && ++watered % g.SHOWER === 0) shower();
   }
 
   function seedReady(): void {
@@ -500,18 +505,26 @@ function mount(root: HTMLElement, app: App): () => void {
     grass.cheer(1.4);
   }
 
-  /** Every fifth cloud brings all the others: rain for the whole garden. */
+  /** Every fifth cloud brings all the others, and a rainbow after them. */
   function shower(): void {
-    if (!calm) effects.left = 5;
-    stopRain = audio.rain(4);
+    if (!calm) effects.left = 3.6;
+    stopRain = audio.rain(3);
     wet = window.setTimeout(() => {
       garden.beds.forEach((b, i) => {
-        if (b && b.ripe > now() && !calm)
+        if (b && !g.ripe(b) && !calm)
           swell.set(i, { from: shown(i, b), at: time });
       });
-      change(x => g.rain(x, now()));
-      say('Regen für alle Beete!', 2600);
-    }, 1700);
+      const gold = change(x => g.rain(x));
+      say(
+        gold.length > 1
+          ? 'Der Regenbogen macht zwei Beete golden!'
+          : gold.length
+            ? 'Der Regenbogen macht ein Beet golden!'
+            : 'Regen für alle Beete!',
+        3600
+      );
+      // Just when the rainbow comes out.
+    }, 2400);
   }
 
   let size: [number, number, number] = [1, 1, 1];
@@ -555,7 +568,7 @@ function mount(root: HTMLElement, app: App): () => void {
     const b = garden.beds[i];
     if (b === undefined) return;
     if (!b) sow(i);
-    else if (b.ripe <= now()) {
+    else if (g.ripe(b)) {
       swell.delete(i);
       if (b.giant) pulling(i, b);
       else gather(i, b);
@@ -592,6 +605,8 @@ function mount(root: HTMLElement, app: App): () => void {
     onKey = null;
     panel.replaceChildren();
     reachable(true);
+    // Only now the clouds can be answered again.
+    if (thirst) thirst.since = performance.now();
     if (lastFocus >= 0)
       (beds.children[lastFocus] as HTMLElement | undefined)?.focus({
         preventScroll: true
@@ -601,31 +616,28 @@ function mount(root: HTMLElement, app: App): () => void {
   const closeButton = (label = 'Zurück'): HTMLButtonElement =>
     el('button', { type: 'button', class: 'quiet', onclick: close }, label);
 
+  /** Offered until one of them is sown; closing does not bring others. */
+  let plots: [Task, Task] | null = null;
+
   function sow(i: number): void {
     lastFocus = i;
     const giant = g.giantReady(garden);
     const list = garden.crops.map(id => {
       const c = g.cropOf(id);
-      const wanted = garden.orders.some(
-        o => o.crop === id && (garden.stock[id] ?? 0) < o.n
-      );
+      const more = g.missing(garden, id);
+      const kilos = garden.giants[id];
       return el(
         'button',
         {
           type: 'button',
           class: 'choice',
           onclick: () => {
-            const t = trainer.next();
-            change(x => g.plant(x, i, id, t, now()));
-            swell.delete(i);
-            thirstAt = Math.max(thirstAt, time + 0.9);
-            audio.squash();
-            close();
-            say(
-              giant
-                ? `${c.giant} wächst! Gieß das Beet, bis es wackelt.`
-                : `${t.a} ${t.a === 1 ? 'Reihe' : 'Reihen'} mit je ${t.b} ${c.name}`
-            );
+            if (!giant) {
+              howMany(id);
+              return;
+            }
+            sown(id, { a: 1, b: 1 });
+            say(`${c.giant} wächst! Gieß das Beet, bis es wackelt.`, 3200);
           }
         },
         fruitIcon(id, 54),
@@ -634,13 +646,14 @@ function mount(root: HTMLElement, app: App): () => void {
           'small',
           {},
           giant
-            ? garden.giants[id]
-              ? `bisher ${garden.giants[id]} Kilo`
+            ? kilos
+              ? `bisher ${kilos} Kilo`
               : 'Wer hilft wohl?'
-            : wanted
-              ? 'wird bestellt'
-              : `${c.grow} Sekunden`
-        )
+            : more
+              ? `${more} bestellt`
+              : `du hast ${garden.stock[id] ?? 0}`
+        ),
+        dropRow(giant ? 3 : c.drops, 0)
       );
     });
     open(
@@ -649,10 +662,86 @@ function mount(root: HTMLElement, app: App): () => void {
       closeButton()
     );
     list[0]!.focus({ preventScroll: true });
+
+    function sown(id: string, t: Pick<Task, 'a' | 'b'>): void {
+      change(x => g.plant(x, i, id, t));
+      swell.delete(i);
+      snails.delete(i);
+      thirstAt = Math.max(thirstAt, time + 0.6);
+      audio.squash();
+      close();
+    }
+
+    /** A small bed or a big one: the harder task gives more. */
+    function howMany(id: string): void {
+      const c = g.cropOf(id);
+      const pair = (plots ??= two());
+      const more = g.missing(garden, id);
+      const beds = pair.map((t, k) =>
+        el(
+          'button',
+          {
+            type: 'button',
+            class: 'choice plot',
+            onclick: () => {
+              plots = null;
+              rest.push(pair[1 - k]!);
+              sown(id, t);
+              say(
+                `${t.a} ${t.a === 1 ? 'Reihe' : 'Reihen'} mit je ${t.b} ${c.name}`
+              );
+            }
+          },
+          icon(
+            118,
+            x => {
+              x.translate(-0.5, -0.4);
+              x.scale(0.01, 0.01);
+              draw.bed(
+                x,
+                100,
+                80,
+                { crop: id, a: t.a, b: t.b },
+                { growth: 1, time: 0 }
+              );
+            },
+            0.96
+          ),
+          el('b', {}, `${t.a} · ${t.b}`),
+          el('small', {}, k ? 'großes Beet' : 'kleines Beet')
+        )
+      );
+      open(
+        el('h2', {}, `Wie viele ${c.name}?`),
+        el(
+          'p',
+          { class: 'help' },
+          more
+            ? `${more} sind noch bestellt.`
+            : 'Ein großes Beet bringt mehr ein.'
+        ),
+        el('div', { class: 'choices two' }, ...beds),
+        closeButton()
+      );
+      beds[0]!.focus({ preventScroll: true });
+    }
   }
 
+  /**
+   * The last digit closes the panel as soon as it is touched. The click that
+   * belongs to this touch would then hit what lies behind.
+   */
+  let shut = false;
+  const touched = (): void => void (shut = false);
+  const ghost = (e: MouseEvent): void => {
+    // Clicks from the keyboard have no detail and are always meant.
+    if (e.detail && shut) e.stopPropagation();
+  };
+  root.addEventListener('pointerdown', touched, true);
+  root.addEventListener('click', ghost, true);
+
   /** Beds whose count was wrong and that are not gathered yet. */
-  const snails = new Set<string>();
+  const snails = new Set<number>();
 
   function gather(i: number, b: g.Bed): void {
     lastFocus = i;
@@ -664,8 +753,7 @@ function mount(root: HTMLElement, app: App): () => void {
       key: `${Math.min(b.a, b.b)}x${Math.max(b.a, b.b)}`
     };
     const since = performance.now();
-    const bed = `${i} ${b.planted}`;
-    let missed = snails.has(bed);
+    let missed = snails.has(i);
     let counted: number | undefined = missed ? b.a : undefined;
     const field = el('canvas', { class: 'field', 'aria-hidden': 'true' });
     const info = el(
@@ -695,7 +783,7 @@ function mount(root: HTMLElement, app: App): () => void {
         if (ok) finish(true);
         else {
           missed = true;
-          snails.add(bed);
+          snails.add(i);
           audio.wrong();
           explain();
         }
@@ -762,28 +850,34 @@ function mount(root: HTMLElement, app: App): () => void {
       pad.display.textContent = String(task.result);
       pad.display.classList.remove('empty');
       const full = g.giantReady(garden);
-      const n = change(x => {
-        const got = g.harvest(x, i, now(), all);
+      const got = change(x => {
+        const got = g.harvest(x, i, all);
         if (got && all) g.learn(x);
         return got;
       });
+      snails.delete(i);
+      shut = true;
       if (all) audio.right(Math.min(7, trainer.right));
       else audio.pop();
       close();
       // Gathered in another tab meanwhile.
-      if (n === 0) return;
-      pick(i, b, n, all);
+      if (!got) return;
+      pick(i, b, got, all);
       if (!full && g.giantReady(garden)) seedReady();
       else if (!all)
-        say(`${n} geerntet, die anderen haben die Schnecken geholt.`, 3200);
+        say(`${got.n} geerntet, die anderen haben die Schnecken geholt.`, 3200);
+      else if (b.gold) say(`Goldenes Beet! ${got.coins} Taler dafür.`, 3200);
+      else if (got.friend)
+        say(`${got.friend.name} hilft: ${got.coins} Taler dafür.`, 2600);
     }
   }
 
   /** Row by row the plants jump into the basket, counted aloud. */
-  function pick(i: number, b: g.Bed, n: number, all: boolean): void {
+  function pick(i: number, b: g.Bed, got: g.Harvest, all: boolean): void {
+    const { n, friend } = got;
     const bed = area(beds.children[i]!);
     const at = { x: bed.x + bed.w / 2, y: bed.y + bed.h * 0.24 };
-    if (all) fly(at, g.bonus(b));
+    if (got.coins) fly(at, got.coins);
     grass.fill(b.crop, 0);
     if (calm) {
       grass.fill(b.crop, 1);
@@ -792,6 +886,24 @@ function mount(root: HTMLElement, app: App): () => void {
     const p = draw.places(bed.w, bed.h, b.a, b.b);
     const pace = Math.min(0.28, 1.5 / b.a);
     const rows = Math.ceil(n / b.b);
+    if (friend)
+      // Hops along the rows and helps to gather.
+      effects.add(0, rows * pace + 0.9, (c, t, q) => {
+        const s = Math.min(bed.h * 0.7, 74);
+        c.save();
+        c.translate(
+          bed.x + bed.w * (0.12 + 0.76 * q),
+          bed.y + bed.h * 0.86 - s * 0.1
+        );
+        c.scale(s, s);
+        c.globalAlpha = Math.min(1, t * 6, (1 - q) * 6);
+        animal(c, friend.id, {
+          time: t,
+          hop: Math.abs(Math.sin(t * 8)) * 0.6,
+          face: 'jubelt'
+        });
+        c.restore();
+      });
     for (let k = 0; k < n; k++) {
       const row = Math.floor(k / b.b);
       const to = grass.basket;
@@ -845,6 +957,9 @@ function mount(root: HTMLElement, app: App): () => void {
     window.setTimeout(() => grass.cheer(1.3), rows * pace * 1000 + 400);
   }
 
+  /** Offered until one of them is solved. */
+  let ropes: [Task, Task] | null = null;
+
   /** The giant: each right answer brings a friend who pulls too. */
   function pulling(i: number, b: g.Bed): void {
     lastFocus = i;
@@ -853,6 +968,7 @@ function mount(root: HTMLElement, app: App): () => void {
     const scene = new Pull(
       b.crop,
       crew.map(a => a.id),
+      b.pulls?.length ?? 0,
       s => {
         if (s === 'tug') audio.squash();
         else if (s === 'pop') {
@@ -869,21 +985,19 @@ function mount(root: HTMLElement, app: App): () => void {
     const info = el(
       'p',
       { class: 'fieldtext', role: 'status' },
-      'Moritz schafft es nicht allein. Rechne, dann kommt Hilfe!'
+      scene.joined
+        ? `Weiter geht es: schon ${g.kilosOf(b)} Kilo!`
+        : 'Moritz schafft es nicht allein. Wähl eine Aufgabe, dann kommt Hilfe!'
     );
     const sum = el('span', {});
-    let task = trainer.next();
-    let since = performance.now();
+    let task: Task | null = null;
+    let since = 0;
     let missed = false;
-    let kilos = 0;
     let got: g.Haul | null = null;
-    const put = (): void => {
-      sum.textContent = `${task.a} · ${task.b} = `;
-      pad.clear();
-    };
     const pad = numpad(
-      () => task.result,
+      () => task?.result ?? -1,
       v => {
+        if (!task) return;
         if (missed) {
           if (v !== task.result) {
             audio.wrong();
@@ -904,38 +1018,96 @@ function mount(root: HTMLElement, app: App): () => void {
           pad.clear();
           return;
         }
-        helped();
+        helped(task);
       },
       () => audio.tick()
     );
-    const back = closeButton();
+    const offers = el('div', { class: 'ropes' });
+    const work = el(
+      'div',
+      { class: 'work' },
+      el('div', { class: 'ask' }, sum, pad.display),
+      pad.root
+    );
     const side = el(
       'div',
       { class: 'padside' },
-      el('div', { class: 'ask' }, sum, pad.display),
-      pad.root,
-      back
+      el('div', { class: 'swap' }, work, offers),
+      closeButton()
     );
     const box = open(el('div', { class: 'fieldside' }, field, info), side);
     box.classList.add('gather', 'pulls');
-    put();
-    onKey = e => pad.key(e);
 
-    function helped(): void {
+    /** A light task or a heavy one: the giant weighs what they come to. */
+    function choosing(): void {
+      const pair = (ropes ??= two());
+      const buttons = pair.map((t, k) =>
+        el(
+          'button',
+          {
+            type: 'button',
+            class: 'choice rope',
+            onclick: () => {
+              rest.push(pair[1 - k]!);
+              ropes = null;
+              start(t);
+            }
+          },
+          el('b', {}, `${t.a} · ${t.b}`),
+          el('small', {}, k ? 'schwer' : 'leicht')
+        )
+      );
+      offers.replaceChildren(
+        ...buttons,
+        el(
+          'p',
+          { class: 'help' },
+          'Je größer das Ergebnis, desto schwerer der Riese.'
+        )
+      );
+      work.classList.add('off');
+      offers.hidden = false;
+      buttons[0]!.focus({ preventScroll: true });
+      onKey = e => {
+        const k = { left: 0, right: 1, up: -1, down: -1 }[moveOf(e) ?? 'up'];
+        const b = buttons[/^[12]$/.test(e.key) ? Number(e.key) - 1 : k];
+        if (!b) return false;
+        b.click();
+        e.preventDefault();
+        return true;
+      };
+    }
+    function start(t: Task): void {
+      task = t;
+      since = performance.now();
+      audio.tick();
+      sum.textContent = `${t.a} · ${t.b} = `;
+      pad.clear();
+      offers.hidden = true;
+      work.classList.remove('off');
+      pad.root.classList.remove('off');
+      onKey = e => pad.key(e);
+    }
+    choosing();
+
+    function helped(done: Task): void {
       if (!missed) audio.right(scene.joined * 2);
-      kilos += task.result;
       const friend = crew[scene.joined]!;
+      // Kept at once, also if the child leaves now.
+      const all = [...(garden.beds[i]?.pulls ?? []), done.result];
+      got = change(x => g.pull(x, i, done.result));
       scene.join();
       if (calm) scene.skip();
-      pad.display.textContent = String(task.result);
+      pad.display.textContent = String(done.result);
       pad.display.classList.remove('empty');
       pad.root.classList.add('off');
       onKey = null;
-      info.textContent = `${friend.name} zieht mit. Hau\u00a0ruck!`;
+      task = null;
+      info.textContent = `${friend.name} zieht mit: ${all.join(' + ')}${
+        all.length > 1 ? ` = ${all.reduce((x, y) => x + y, 0)}` : ''
+      } Kilo!`;
       missed = false;
       if (scene.joined < g.PULLS) return;
-      // Safe from now on, even if the end is not watched.
-      got = change(x => g.haul(x, i, now(), kilos));
       side.remove();
       box.classList.add('won');
     }
@@ -958,13 +1130,7 @@ function mount(root: HTMLElement, app: App): () => void {
         scene.draw(c, w, h, dt);
         dt = 0;
         if (scene.joined < g.PULLS) {
-          if (!onKey && !scene.busy) {
-            task = trainer.next();
-            since = performance.now();
-            put();
-            pad.root.classList.remove('off');
-            onKey = e => pad.key(e);
-          }
+          if (!onKey && !scene.busy) choosing();
         } else if (scene.landed && !ended) {
           ended = true;
           result();
@@ -1009,7 +1175,7 @@ function mount(root: HTMLElement, app: App): () => void {
                 'p',
                 { class: 'movesin' },
                 friendIcon(friend.id, 54),
-                `${friend.name} zieht ein!`
+                `${friend.name} zieht ein und erntet mit dir ${crop.name}!`
               )
             ]
           : [])
@@ -1019,36 +1185,102 @@ function mount(root: HTMLElement, app: App): () => void {
     }
   }
 
-  /** What has been pulled out, and what is still to come. */
-  function book(): void {
-    open(
-      el('h2', {}, 'Riesenbuch'),
-      el(
-        'p',
-        { class: 'help' },
-        'Je größer die Ergebnisse, desto schwerer wird der Riese.'
-      ),
-      el(
-        'div',
-        { class: 'pages' },
-        ...g.ANIMALS.map(a => {
-          const c = g.cropOf(a.crop);
-          const kilos = garden.giants[a.crop];
-          return el(
-            'div',
-            { class: `page ${kilos ? '' : 'todo'}` },
-            el(
-              'div',
-              { class: 'pair' },
-              fruitIcon(c.id, 62),
-              friendIcon(a.id, 46)
-            ),
-            el('b', {}, kilos ? `${kilos} Kilo` : '? Kilo'),
-            el('span', {}, kilos ? a.name : 'Wer hilft wohl?')
-          );
-        })
-      ),
+  /** Where the friends live, what they wish for and who is still to come. */
+  function home(): void {
+    const rich = wishing().filter(a => garden.coins >= a.price);
+    const first = rich[0] ?? wishing()[0] ?? g.residents(garden)[0];
+    let chosen: string = first?.id ?? 'maus';
+    let since = -9;
+    let t = 0;
+    const field = el('canvas', { 'aria-hidden': 'true' });
+    const card = el('div', { class: 'wishcard', role: 'status' });
+    const head = el('h2', {});
+    const show = (): void => {
+      const a = g.ANIMALS.find(x => x.id === chosen)!;
+      const crop = g.cropOf(a.crop);
+      const kilos = garden.giants[a.crop];
+      const happy = garden.wishes.includes(a.id);
+      head.textContent = g.feast(garden) ? 'Gartenfest!' : 'Tierwiese';
+      card.replaceChildren(
+        fruitIcon(a.crop, 48),
+        el(
+          'p',
+          {},
+          el('b', {}, kilos ? a.name : 'Wer wohnt hier wohl?'),
+          el(
+            'span',
+            {},
+            !kilos
+              ? `Das zeigt sich beim Ziehen: ${crop.giant}.`
+              : happy
+                ? `Erntet mit dir ${crop.name}. Rekord: ${kilos} Kilo.`
+                : `Erntet mit dir ${crop.name}. Wünscht sich ${a.wish}.`
+          )
+        ),
+        ...(kilos && !happy
+          ? [
+              el(
+                'button',
+                {
+                  type: 'button',
+                  class: 'pay gets',
+                  'aria-label': `Schenken für ${a.price} Taler`,
+                  disabled: garden.coins < a.price,
+                  onclick: () => {
+                    if (!change(x => g.grant(x, a.id))) return;
+                    audio.fanfare();
+                    since = t;
+                    show();
+                  }
+                },
+                String(a.price)
+              )
+            ]
+          : [])
+      );
+    };
+    const places = PLACES.map(id =>
+      el('button', {
+        type: 'button',
+        'aria-label':
+          g.residents(garden).find(a => a.id === id)?.name ?? 'noch unbekannt',
+        onclick: () => {
+          chosen = id;
+          since = t;
+          audio.jump();
+          show();
+        }
+      })
+    );
+    show();
+    const box = open(
+      head,
+      el('div', { class: 'meadow' }, field, ...places),
+      card,
       closeButton('In den Garten')
+    );
+    box.classList.add('home');
+    closing = loop(
+      () => void (t += 1 / 60),
+      () => {
+        const w = field.clientWidth;
+        const h = field.clientHeight;
+        if (!w || !h) return;
+        const dpr = Math.min(2, devicePixelRatio || 1);
+        if (field.width !== Math.round(w * dpr))
+          field.width = Math.round(w * dpr);
+        if (field.height !== Math.round(h * dpr))
+          field.height = Math.round(h * dpr);
+        const c = field.getContext('2d')!;
+        c.setTransform(dpr, 0, 0, dpr, 0, 0);
+        c.clearRect(0, 0, w, h);
+        meadow(c, w, h, calm ? 0 : t, {
+          home: g.residents(garden).map(a => a.id),
+          happy: garden.wishes,
+          chosen,
+          since: calm ? -9 : since
+        });
+      }
     );
   }
 
@@ -1101,7 +1333,7 @@ function mount(root: HTMLElement, app: App): () => void {
         wares.push(
           item(
             c.name,
-            `Bringen mehr Taler, wachsen ${c.grow} Sekunden.`,
+            'Mehr Regen, mehr Taler.',
             c.price,
             fruitIcon(c.id, 48),
             () => change(x => g.buyCrop(x, c.id))
@@ -1137,7 +1369,13 @@ function mount(root: HTMLElement, app: App): () => void {
       ),
       wares.length
         ? el('div', { class: 'wares' }, ...wares)
-        : el('p', {}, 'Du hast alles gekauft. Was für ein Garten!'),
+        : el(
+            'p',
+            {},
+            wishing().length
+              ? 'Du hast alles gekauft. Aber auf der Wiese hat noch jemand einen Wunsch!'
+              : 'Du hast alles gekauft. Was für ein Garten!'
+          ),
       closeButton('In den Garten')
     );
   }
@@ -1230,6 +1468,8 @@ function mount(root: HTMLElement, app: App): () => void {
     unfit();
     audio.play(null);
     document.removeEventListener('keydown', keys);
+    root.removeEventListener('pointerdown', touched, true);
+    root.removeEventListener('click', ghost, true);
     removeEventListener('storage', elsewhere);
   };
 }

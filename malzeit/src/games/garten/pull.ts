@@ -30,7 +30,15 @@ export class Pull {
   private team: string[];
   private sound: (s: Sound) => void;
 
-  constructor(crop: string, team: string[], sound: (s: Sound) => void) {
+  /** `joined` friends have been at the rope before. */
+  constructor(
+    crop: string,
+    team: string[],
+    joined: number,
+    sound: (s: Sound) => void
+  ) {
+    this.joined = joined;
+    this.raised = joined;
     this.crop = crop;
     this.team = team;
     this.sound = sound;
