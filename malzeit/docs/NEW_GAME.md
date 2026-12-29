@@ -107,7 +107,7 @@ edit)` changes the progress of a game, safely with two open tabs.
   before the fun starts.
 - Everything that matters moves in `step`, not while drawing. Only decoration such
   as confetti may count pictures: it gets slower where fewer are drawn.
-- Works with a finger, with the keyboard, upright and sideways, from 360 pixels
+- Works with a finger, with the keyboard, upright and sideways, from 320 pixels
   width. Pauses when the page is hidden or loses the focus.
 - Looks like the same kitchen: cream, tomato red, butter yellow, warm ink, soft
   round shapes, checked cloth, the shared face. Its own idea, its own song.

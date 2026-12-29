@@ -49,6 +49,10 @@ export async function play(p: Page): Promise<string> {
     await p.locator('.panel .quiet').click();
     await p.locator('.go').first().click();
   };
+  const wide = await p
+    .locator('.places b')
+    .evaluateAll(all => all.some(b => b.scrollWidth > b.clientWidth));
+  if (wide) return 'the name of a blanket is too long for its button';
   await p.locator('.go').first().click();
   for (let n = 0; n < 8; n++) {
     await p.evaluate(`pump(3)`);

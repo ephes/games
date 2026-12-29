@@ -79,6 +79,9 @@
   .panel > .photo {
     max-width: 190px;
   }
+}
+/* Side by side only where the names have room. */
+@media (max-height: 520px) and (min-width: 664px) {
   .places {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }

@@ -2,6 +2,7 @@
   font-family: Fraunces;
   src: url('../assets/fonts/Fraunces.woff2') format('woff2');
   font-weight: 400 700;
+  font-display: swap;
 }
 
 :root {

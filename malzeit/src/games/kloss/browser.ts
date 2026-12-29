@@ -45,6 +45,17 @@ export async function play(p: Page): Promise<string> {
   await p.locator('.go').first().click();
   const wrong = await hops(p);
   if (wrong) return wrong;
+  // A long way and many peas push nothing out of the picture.
+  const out = await p.evaluate(() => {
+    const all = [...document.querySelectorAll('.kloss .hudrow .count')];
+    const texts = all.map(e => e.textContent);
+    all.forEach((e, i) => (e.textContent = ['999', '9999 m'][i]!));
+    const pause = document.querySelector('.hud .round')!;
+    const right = pause.getBoundingClientRect().right;
+    all.forEach((e, i) => (e.textContent = texts[i]!));
+    return right > innerWidth;
+  });
+  if (out) return 'the pause button is outside';
   // Three right plates, each touched where it is seen, make a giant.
   for (let n = 1; n <= 3; n++) {
     await p.evaluate(

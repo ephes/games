@@ -54,7 +54,7 @@ header {
 }
 
 h1 {
-  font-size: clamp(38px, 9vw, 92px);
+  font-size: clamp(min(38px, 10.8vw), 9vw, 92px);
   letter-spacing: -0.02em;
 }
 
@@ -401,6 +401,13 @@ footer a {
 
   header {
     overflow: hidden;
+  }
+}
+
+/* The button for the film has two lines here. */
+@media (max-width: 359px) {
+  .malzeit li a p {
+    padding-bottom: 68px;
   }
 }
 

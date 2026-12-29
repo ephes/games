@@ -31,3 +31,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Music with a band: bass, drums and plucked chords in five styles.
 - Shared trainer: missed facts come back after a few tasks, wobbly ones more
   often than known ones.
+
+### Fixed
+
+- **Popcorn**: the numbers on the plates and the names of the floors could stay
+  away in WebKit, so that nobody could answer. Text that cannot be seen yet is
+  no longer drawn.
+- On a bad connection the page stayed empty until the font had arrived. Now it
+  waits 2.5 seconds at most and goes on with another font.
+- Phones 320 pixels wide: in **Rolle, Kloß!** the arrows beside the dumpling
+  and, after a long way, the pause button stuck out of the picture, in
+  **Eieruhr** the eggs stuck out of their box. On small phones held sideways
+  "Gemütlich" fits into its button again, and in **Krümelklau** the names of
+  the blankets no longer run into each other.
