@@ -43,6 +43,5 @@ In development builds `window.game` gives access to the running game:
 
 ## Publishing
 
-`.github/workflows/deploy-platformer.yml` runs only when started by hand and
-publishes only with its `publish` option. A push does not change the public
-version.
+The public page is built by [site/publish.mjs](../site/README.md). This game is
+not on it yet; a push does not change the public version.

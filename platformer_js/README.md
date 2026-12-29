@@ -4,8 +4,8 @@ A platform game for the browser. You are Docht, the last candle still burning
 on the coast. Throw your flame, see what its light changes, then leap after it.
 Six stages lead to the top of the lighthouse, where the Snuffer is waiting.
 
-The version at <https://ephes.github.io/games/platformer/> is published by hand
-and can be older than this directory.
+The version at <https://ephes.github.io/games/platformer/> is still the game
+that was here before. How games are published: [site](../site/README.md).
 
 ## Play
 
