@@ -21,8 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pulling, golden beds after rain, and a meadow where friends have wishes.
 - **Popcorn**, a climb from the pot to the moon: 24 friends to collect, answers in
   the air, and caramel flights that bring friends back or turn them golden.
-- **Krümelklau**, ants that raid a picnic, chased by the cat they wake, before
-  the lemonade floods it.
+- **Krümelklau**, ants that raid a picnic. Right biscuits are piled up and carried
+  home; the cat lights up the blanket with its eyes, and whoever walks in the
+  light is hunted, unless a cup is near. High piles dress the cat up, every
+  blanket has its own trick, and in the end the ants carry the sleeping cat away.
 - **Eieruhr**, 100 seconds of typing in which every result hatches a chick, twelve
   animals to collect, and seals for whole tables.
 - Music with a band: bass, drums and plucked chords in five styles.

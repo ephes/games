@@ -26,7 +26,7 @@ and the tablecloth at the bottom of the page shows what is already known.
 | Rolle, Kloß! | Roll along set tables, each with its own twist; right answers make the dumpling grow, the third one a giant that hunts golden pots | Swipe, tap a plate                    | Arrow keys, 1 to 3 for the plates                                       |
 | Naschgarten  | Pick the cloud with the right result, choose small or big beds, count, sell, pull out giants with friends                          | Tap                                   | 1 to 6 for the beds, arrows for the clouds, 1 and 2 at the rope, digits |
 | Popcorn      | The right plate shoots you a floor up; answer while you float, collect 24 friends and caramel                                      | Tap a plate; steer in caramel flights | Left, up, right for the plates; left and right to steer                 |
-| Krümelklau   | Lead ants to the right biscuit and home, away from cat and lemonade                                                                | Tap where to walk, or drag            | Arrow keys                                                              |
+| Krümelklau   | Pile up the right biscuits and carry them home; stand still in the light of the cat, dress it up, carry it away                    | Tap where to walk, or drag            | Arrow keys                                                              |
 | Eieruhr      | Every result hatches a chick, after five the first animal, then every tenth; 100 seconds, or a whole table for a seal              | Number pad                            | Digits, Enter                                                           |
 
 Escape pauses or goes back. Music and sounds can be switched off on the start
