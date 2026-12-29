@@ -17,9 +17,19 @@ export async function play(p: Page): Promise<string> {
   await p.evaluate(
     `document.querySelector('.ask').firstChild.textContent = shown`
   );
+  const pad = (name: string): Promise<void> =>
+    p
+      .locator('.numpad')
+      .getByRole('button', { name, exact: true })
+      .dispatchEvent('pointerdown');
   for (let i = 0; i < 5; i++) {
     const n = await p.evaluate<number>(`eieruhr.quiz().task.result`);
-    for (const k of String(n)) await p.keyboard.press(k);
+    if (i === 1) {
+      // With the finger, and with a slip that is taken back.
+      await pad(n > 9 && n < 20 ? '2' : '1');
+      await pad('Löschen');
+      for (const k of String(n)) await pad(k);
+    } else for (const k of String(n)) await p.keyboard.press(k);
     await p.evaluate(`pump(30)`);
   }
   await fits(p);

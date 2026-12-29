@@ -49,7 +49,7 @@ function mount(root: HTMLElement, app: App): () => void {
   const unfit = fit(canvas, (w, h, dpr) => {});
   const stop = loop(
     () => {}, // 60 times per game second
-    () => {} // once per picture
+    () => {} // after the steps, at most 60 times a second
   );
   return () => {
     // Everything that would outlive the game: loop, sizes, timers, song and
@@ -83,8 +83,9 @@ edit)` changes the progress of a game, safely with two open tabs.
   `wrong`, `coin`, `jump`, `whoosh`, `fanfare`. All of it is synthesised. A `Song` is
   chords and a tune; its `beat` (`groove`, `bounce`, `soft`, `sneak`, `clock`)
   chooses the band in `core/band.ts` that plays bass, drums and chords to it.
-- `core/ui.ts`: `el`, `fit`, `loop`, `swipes`, `moveOf` for arrow keys and
-  WASD, `offer` for the main button of a result page.
+- `core/ui.ts`: `el`, `fit`, `loop`, `swipes` (one swipe is one move, however
+  long it is), `moveOf` for arrow keys and WASD, `away` to pause when the page is
+  hidden or loses the focus, `offer` for the main button of a result page.
 - `core/paint.ts`: circles, boxes, gradients, labels. `core/face.ts`: the face
   all figures share. `core/numpad.ts`: digits to tap or type.
   `core/parts.ts`: the list "Schau noch mal hin" for the end of a round.

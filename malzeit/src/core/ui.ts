@@ -60,8 +60,10 @@ export function fit(
 }
 
 /**
- * Calls `step` 60 times per game second and `draw` once per picture. Long
- * breaks are not made up for.
+ * Calls `step` 60 times per game second and `draw` whenever something moved.
+ * So a fast screen does not draw the same picture twice, and what a view counts
+ * per picture runs at the same speed everywhere. Long breaks are not made up
+ * for.
  */
 export function loop(step: () => void, draw: () => void): () => void {
   let last = performance.now();
@@ -70,7 +72,9 @@ export function loop(step: () => void, draw: () => void): () => void {
     id = requestAnimationFrame(frame);
     rest = Math.min(rest + (now - last) / 1000, 0.1);
     last = now;
-    while (rest >= 1 / 60) {
+    // A hair less than a step, or rounding would lose pictures at 60 Hz.
+    if (rest < 1 / 60 - 1e-6) return;
+    while (rest >= 1 / 60 - 1e-6) {
       step();
       rest -= 1 / 60;
     }

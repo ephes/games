@@ -99,15 +99,39 @@ try {
     }
   });
 
-  // Goes from game to game without a reload: none may leave anything behind.
+  // Goes from game to game without a reload: none may leave anything behind,
+  // and none may go on while the child is in another window.
   const tour = async (): Promise<void> => {
     const page = await open('tour', 'computer');
     try {
       await fits(page);
+      for (const [label, key] of [
+        ['Musik', 'music'],
+        ['Töne', 'sound']
+      ] as const)
+        for (const on of [false, true]) {
+          await page.getByRole('button', { name: label }).click();
+          const kept = await page.evaluate<boolean>(
+            `JSON.parse(localStorage.getItem('malzeit')).${key}`
+          );
+          if (kept !== on) throw new Error(`${label} is not switched ${on}`);
+        }
       for (const id of [...ids, ...ids]) {
         await page.locator(`.card[href="#${id}"]`).click();
         await page.locator(`#app.${id}`).waitFor();
         await page.evaluate(`pump(20)`);
+        // The garden has no danger and no start button, so it needs no pause.
+        const go = page.locator('.panel .go').first();
+        if (await go.count()) {
+          await go.click();
+          await page.evaluate(`pump(240)`);
+          if (await page.locator('.panel').count())
+            throw new Error(`${id} does not start`);
+          await page.evaluate(`dispatchEvent(new Event('blur'))`);
+          await page.evaluate(`pump(2)`);
+          if (!(await page.locator('.panel').count()))
+            throw new Error(`${id} goes on without the focus`);
+        }
         await page.evaluate(`location.hash = ''`);
         await page.locator('#app.overview').waitFor();
         if (await page.evaluate(`waiting()`))
