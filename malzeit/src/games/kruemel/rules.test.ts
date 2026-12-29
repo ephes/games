@@ -181,6 +181,24 @@ describe('Krümelklau', () => {
     expect(raid.ants).toBe(3);
   });
 
+  it('counts no wrong biscuit it was only thrown onto, but takes the right one', () => {
+    for (const right of [true, false]) {
+      const { raid } = start(0, 6);
+      grab(raid);
+      for (let n = 0; n < 120 && !raid.open; n++) raid.step();
+      const b = raid.biscuits.find(
+        x => (x.value === raid.task.result) === right
+      )!;
+      Object.assign(raid, { x: 10, y: 12, turn: 0 });
+      raid.biscuits = [Object.assign(b, { x: 11.2, y: 12 })];
+      Object.assign(raid.cat, { x: 9, y: 12, mood: 'hunts', since: 1 });
+      for (let n = 0; n < 90; n++) raid.step();
+      expect(raid.caught).toBe(1);
+      expect(raid.mistakes).toBe(0);
+      expect(raid.pile).toHaveLength(right ? 1 : 0);
+    }
+  });
+
   it('leaves whoever carries nothing alone', () => {
     const { raid } = start(0, 6);
     raid.aim = { x: 15, y: 8 };

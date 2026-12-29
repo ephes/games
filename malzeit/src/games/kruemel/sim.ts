@@ -118,7 +118,7 @@ export interface Thing extends Spot {
 export interface Biscuit extends Spot {
   value: number;
   gone: boolean;
-  /** Was thrown onto it; counts only after stepping off. */
+  /** A wrong one it was thrown onto; counts only after stepping off. */
   stale: boolean;
 }
 /** A biscuit on the back of the ant. */
@@ -480,7 +480,9 @@ export class Raid {
     this.x += Math.cos(a) * 1.2;
     this.y += Math.sin(a) * 1.2;
     this.keepOff();
-    for (const b of this.biscuits) b.stale = dist(b, this) < PICK;
+    // Thrown onto the right one is good luck, onto a wrong one no mistake.
+    for (const b of this.biscuits)
+      b.stale = b.value !== this.task.result && dist(b, this) < PICK;
   }
 
   private mood(m: Cat['mood']): void {
@@ -608,7 +610,7 @@ export class Raid {
     this.y += 3.4 * DT;
     c.x = this.x;
     c.y = this.y;
-    if (this.busy < 2.8) return;
+    if (this.busy < 2.2) return;
     this.done = true;
     this.events.push({ is: 'done' });
   }
@@ -677,6 +679,8 @@ export class Raid {
     // One ant for each biscuit known at once, more for bringing several.
     const ants = this.pile.filter(l => l.clean).length + n - 1;
     this.pile = [];
+    // Every trip begins with a cat that sleeps soundly.
+    if (this.cat.mood === 'sleeps') this.settle();
     this.brought += n;
     this.tower = Math.max(this.tower, n);
     this.ants += ants;
