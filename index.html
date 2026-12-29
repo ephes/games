@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#d2e8f3" />
+    <title>Spielesammlung</title>
+    <meta
+      name="description"
+      content="Selbst gebaute Spiele für den Browser. Ohne Werbung, ohne Anmeldung, sofort spielbar."
+    />
+    <meta property="og:title" content="Spielesammlung" />
+    <meta
+      property="og:description"
+      content="Selbst gebaute Spiele für den Browser. Ohne Werbung, ohne Anmeldung, sofort spielbar."
+    />
+    <meta
+      property="og:image"
+      content="https://ephes.github.io/games/shots/kloss.jpg"
+    />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Spielesammlung</h1>
+      <p>
+        Selbst gebaute Spiele für den Browser. Antippen und losspielen, ohne
+        Werbung und ohne Anmeldung.
+      </p>
+      <!-- A strip of a board game: fields and four pawns, one of them moves. -->
+      <svg class="board" viewBox="0 0 1120 96" aria-hidden="true">
+        <defs>
+          <path
+            id="pawn"
+            d="M-17 0C-17-9-9-15-7-30A12 12 0 1 1 7-30C9-15 17-9 17 0A17 6 0 0 1-17 0Z"
+          />
+        </defs>
+        <path class="line" d="M28 68H1092" />
+        <g class="fields">
+          <circle cx="28" cy="68" r="21" class="red" />
+          <circle cx="104" cy="68" r="16" />
+          <circle cx="180" cy="68" r="16" />
+          <circle cx="256" cy="68" r="16" />
+          <circle cx="332" cy="68" r="21" class="yellow" />
+          <circle cx="408" cy="68" r="16" />
+          <circle cx="484" cy="68" r="16" />
+          <circle cx="560" cy="68" r="16" />
+          <circle cx="636" cy="68" r="21" class="green" />
+          <circle cx="712" cy="68" r="16" />
+          <circle cx="788" cy="68" r="16" />
+          <circle cx="864" cy="68" r="16" />
+          <circle cx="940" cy="68" r="21" class="blue" />
+          <circle cx="1016" cy="68" r="16" />
+          <circle cx="1092" cy="68" r="16" />
+        </g>
+        <g class="pawns">
+          <use href="#pawn" x="256" y="70" class="red hop" />
+          <use href="#pawn" x="408" y="70" class="yellow" />
+          <use href="#pawn" x="788" y="70" class="green" />
+          <use href="#pawn" x="1016" y="70" class="blue" />
+        </g>
+      </svg>
+    </header>
+
+    <main>
+      <article class="malzeit" aria-labelledby="malzeit">
+        <div class="cloth">
+          <div class="sign">
+            <h2 id="malzeit">Malzeit!</h2>
+            <p>
+              Fünf Spiele rund ums Einmaleins. Wer richtig rechnet, wächst,
+              fliegt, erntet oder klaut Kekse.
+            </p>
+            <a class="play" href="./malzeit/">Alle fünf öffnen</a>
+          </div>
+          <dl>
+            <div>
+              <dt>Für wen</dt>
+              <dd>Kinder ab der zweiten Klasse</dd>
+            </div>
+            <div>
+              <dt>Bedienung</dt>
+              <dd>Finger, Maus oder Tastatur</dd>
+            </div>
+            <div>
+              <dt>Geräte</dt>
+              <dd>Telefon, Tablet, Computer</dd>
+            </div>
+          </dl>
+        </div>
+        <ul>
+          <li>
+            <a href="./malzeit/#kloss">
+              <img
+                src="./shots/kloss.jpg"
+                width="540"
+                height="780"
+                alt="Ein lachender Riesenkloß rollt über einen gedeckten Tisch."
+              />
+              <h3>Rolle, Kloß!</h3>
+              <p>
+                Wer richtig rechnet, wächst. Als Riese räumst du den ganzen
+                Tisch ab.
+              </p>
+            </a>
+          </li>
+          <li>
+            <a href="./malzeit/#garten">
+              <img
+                src="./shots/garten.jpg"
+                width="540"
+                height="780"
+                alt="Fünf Tiere freuen sich über ein riesiges Radieschen."
+              />
+              <h3>Naschgarten</h3>
+              <p>
+                Jedes Beet ist eine Malaufgabe. Am Riesenradieschen ziehen alle
+                mit.
+              </p>
+            </a>
+          </li>
+          <li>
+            <a href="./malzeit/#popcorn">
+              <img
+                src="./shots/popcorn.jpg"
+                width="540"
+                height="780"
+                alt="Ein Schwarm Popcorn fliegt durch den Nachthimmel."
+              />
+              <h3>Popcorn</h3>
+              <p>
+                Rechne im Schweben weiter, dann fliegst du mit 24 Freunden bis
+                zum Mond.
+              </p>
+            </a>
+          </li>
+          <li>
+            <a href="./malzeit/#kruemel">
+              <img
+                src="./shots/kruemel.jpg"
+                width="540"
+                height="780"
+                alt="Ein Kater leuchtet mit den Augen über eine Picknickdecke voller Ameisen."
+              />
+              <h3>Krümelklau</h3>
+              <p>
+                Klau die richtigen Kekse und steh still, wenn der Kater
+                leuchtet.
+              </p>
+            </a>
+          </li>
+          <li>
+            <a href="./malzeit/#eieruhr">
+              <img
+                src="./shots/eieruhr.jpg"
+                width="540"
+                height="780"
+                alt="Eine Eieruhr mit Krone und viele geschlüpfte Tiere."
+              />
+              <h3>Eieruhr</h3>
+              <p>
+                Hundert Sekunden, und aus jedem Ergebnis schlüpft ein Küken.
+              </p>
+            </a>
+          </li>
+        </ul>
+      </article>
+    </main>
+
+    <footer>
+      <p>
+        Spielstände bleiben im Browser auf deinem Gerät. Wer dort die Daten
+        löscht, fängt neu an.
+      </p>
+      <p>
+        <a href="https://github.com/ephes/games">Quellcode</a>
+        <a href="https://github.com/ephes/games/blob/main/malzeit/CREDITS.md"
+          >Schriften und Quellen</a
+        >
+      </p>
+    </footer>
+  </body>
+</html>
