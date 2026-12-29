@@ -2,8 +2,9 @@ import type { App, Game } from '../../core/app.ts';
 import type { Song } from '../../core/audio.ts';
 import { missedList } from '../../core/parts.ts';
 import type { Trainer } from '../../core/tasks.ts';
-import { el, fit, loop, offer } from '../../core/ui.ts';
-import { Climb, FLOORS, type Teacher } from './sim.ts';
+import { el, fit, loop, moveOf, offer } from '../../core/ui.ts';
+import { album, NAMES } from './friends.ts';
+import { Climb, FLOORS, JAR, type Teacher } from './sim.ts';
 import { View, zoneOf } from './view.ts';
 import './style.css';
 
@@ -42,19 +43,36 @@ interface Progress {
   best: number;
   /** Mistakes on the way that is not finished yet. */
   mistakes: number;
-  sweets: number;
+  /** The floors whose friends are along on this way, and the caramel. */
+  crew: number[];
+  jar: number;
+  /** For every floor: 1 once its friend came along, 2 if caught in the air. */
+  friends: number[];
+  /** Most right answers in a row without a landing. */
+  chain: number;
 }
 const count = (v: unknown, max = 1e9): number =>
   typeof v === 'number' && Number.isFinite(v) && v > 0
     ? Math.min(max, Math.floor(v))
     : 0;
-export const readProgress = (d: Record<string, unknown>): Progress => ({
-  floor: count(d.floor, FLOORS - 1),
-  moons: count(d.moons),
-  best: d.best === 0 ? 0 : count(d.best) || -1,
-  mistakes: count(d.mistakes),
-  sweets: count(d.sweets)
-});
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+export const readProgress = (d: Record<string, unknown>): Progress => {
+  const floor = count(d.floor, FLOORS - 1);
+  const friends = list(d.friends);
+  return {
+    floor,
+    moons: count(d.moons),
+    best: d.best === 0 ? 0 : count(d.best) || -1,
+    mistakes: count(d.mistakes),
+    crew: [...new Set(list(d.crew))].filter(
+      (f): f is number =>
+        Number.isInteger(f) && Number(f) >= 0 && Number(f) < floor
+    ),
+    jar: count(d.jar, JAR),
+    friends: NAMES.map((_, i) => count(friends[i], 2)),
+    chain: count(d.chain, FLOORS)
+  };
+};
 
 /** Hops along behind the title; nothing it does counts. */
 const dreamer: Teacher = {
@@ -72,15 +90,20 @@ function mount(root: HTMLElement, app: App): () => void {
   const view = new View();
   view.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let trainer: Trainer = app.trainer();
-  let climb = new Climb(dreamer, progress.floor);
+  let climb = new Climb(dreamer, progress.floor, Math.random, progress);
   let state: 'title' | 'play' | 'pause' | 'end' = 'title';
+  /** Pictures for which everything stands still when something pops. */
+  let hold = 0;
+  /** Pictures until the result covers the party on the moon. */
+  let party = 0;
+  const touch = matchMedia('(pointer: coarse)').matches;
 
   const canvas = el('canvas', { 'aria-hidden': 'true' });
   const ctx = canvas.getContext('2d', { alpha: false })!;
   const question = el('div', { class: 'question', role: 'status' });
   const note = el('div', { class: 'note', role: 'status' });
-  const sweets = el('span', { class: 'count sweets' });
-  const where = el('span', { class: 'count' });
+  const jar = el('span', { class: 'count jar' });
+  const where = el('span', { class: 'count crew' });
   const hud = el(
     'div',
     { class: 'hud', hidden: true },
@@ -91,7 +114,7 @@ function mount(root: HTMLElement, app: App): () => void {
       el(
         'div',
         { class: 'hudright' },
-        sweets,
+        jar,
         el(
           'button',
           {
@@ -123,9 +146,38 @@ function mount(root: HTMLElement, app: App): () => void {
   }
   const askNow = (): void => ask(`${climb.task.a} · ${climb.task.b}`);
 
+  /** All friends in a picture; empty places show what is still to be found. */
+  function book(): HTMLElement {
+    const n = progress.friends.filter(Boolean).length;
+    const gold = progress.friends.filter(f => f > 1).length;
+    const picture = el('canvas', { 'aria-hidden': 'true' });
+    const box = el('div', { class: 'bookpicture' }, picture);
+    const paint = (w: number, h: number, dpr: number): void => {
+      const c = picture.getContext('2d')!;
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      album(c, w, h, progress.friends);
+    };
+    unbook();
+    unbook = fit(picture, paint);
+    return el(
+      'div',
+      { class: 'book' },
+      el(
+        'h3',
+        {},
+        n
+          ? `${n} von ${FLOORS} Freunden${gold ? `, ${gold} golden` : ''}`
+          : `${FLOORS} Freunde warten auf dich`
+      ),
+      box
+    );
+  }
+  let unbook = (): void => {};
+
   function title(): void {
     state = 'title';
-    climb = new Climb(dreamer, progress.floor);
+    climb = new Climb(dreamer, progress.floor, Math.random, progress);
+    view.gold = new Set(progress.friends.flatMap((f, i) => (f > 1 ? [i] : [])));
     view.jumpTo(climb);
     hud.hidden = true;
     audio.play(SONG);
@@ -144,7 +196,7 @@ function mount(root: HTMLElement, app: App): () => void {
         el(
           'p',
           {},
-          'Hüpf aus dem Topf bis zum Mond. Auf jeder Etage bringt dich der richtige Teller weiter.'
+          'Rechne richtig, dann macht es Popp! So kommst du mit deinen Freunden vom Topf bis zum Mond.'
         ),
         moons
           ? el(
@@ -154,6 +206,7 @@ function mount(root: HTMLElement, app: App): () => void {
             )
           : null,
         go,
+        book(),
         floor
           ? el(
               'button',
@@ -164,12 +217,12 @@ function mount(root: HTMLElement, app: App): () => void {
         el(
           'p',
           { class: 'help touchonly' },
-          'Tippe auf einen Teller, dann springt das Popcorn hin. Danach folgt es deinem Finger.'
+          'Tippe auf den richtigen Teller. Im Karamellflug lenkst du mit dem Finger.'
         ),
         el(
           'p',
           { class: 'help keysonly' },
-          'Lenke mit den Pfeiltasten. Hoch springt zum Teller.'
+          'Pfeil links, hoch und rechts sind die drei Teller. Im Karamellflug lenkst du damit.'
         ),
         el(
           'button',
@@ -184,12 +237,14 @@ function mount(root: HTMLElement, app: App): () => void {
   function begin(floor: number): void {
     audio.unlock();
     trainer = app.trainer();
-    climb = new Climb(trainer, floor);
     if (floor === 0)
       save(p => {
         p.floor = 0;
         p.mistakes = 0;
+        p.crew = [];
+        p.jar = 0;
       });
+    climb = new Climb(trainer, floor, Math.random, progress);
     view.jumpTo(climb);
     held.clear();
     state = 'play';
@@ -197,16 +252,14 @@ function mount(root: HTMLElement, app: App): () => void {
     hud.hidden = false;
     climb.events = [];
     askNow();
-    say(
-      floor ? zoneOf(floor) : 'Hüpf auf den Teller mit dem richtigen Ergebnis!',
-      3500
-    );
+    say(floor ? zoneOf(floor) : 'Welcher Teller ist richtig?', 3500);
     hudNow();
     (document.activeElement as HTMLElement | null)?.blur();
   }
   function hudNow(): void {
-    where.textContent = `Etage ${climb.floor}`;
-    sweets.textContent = String(climb.sweets);
+    where.textContent = String(climb.crew.length);
+    jar.textContent = climb.jar >= JAR ? 'voll' : String(climb.jar);
+    jar.style.setProperty('--full', `${(climb.jar / JAR) * 100}%`);
   }
 
   function pause(): void {
@@ -243,19 +296,24 @@ function mount(root: HTMLElement, app: App): () => void {
 
   function end(): void {
     state = 'end';
+    party = 0;
     const mistakes = progress.mistakes;
+    const { crew } = climb;
     save(p => {
       p.moons++;
       p.best = p.best < 0 ? mistakes : Math.min(p.best, mistakes);
       p.floor = 0;
       p.mistakes = 0;
+      p.crew = [];
+      p.jar = 0;
     });
-    hud.hidden = true;
-    audio.fanfare();
+    const missing = progress.friends.filter(f => !f).length;
     const again = el(
       'button',
       { type: 'button', class: 'go', onclick: () => begin(0) },
-      'Noch mal hoch'
+      missing
+        ? `Noch mal: ${missing} ${missing === 1 ? 'fehlt' : 'fehlen'}`
+        : 'Noch mal hoch'
     );
     panel.replaceChildren(
       el(
@@ -265,7 +323,12 @@ function mount(root: HTMLElement, app: App): () => void {
         el(
           'dl',
           { class: 'sums' },
-          el('div', {}, el('dt', {}, 'Etagen'), el('dd', {}, String(FLOORS))),
+          el(
+            'div',
+            {},
+            el('dt', {}, 'Freunde dabei'),
+            el('dd', {}, `${crew.length} von ${FLOORS}`)
+          ),
           el(
             'div',
             {},
@@ -275,12 +338,13 @@ function mount(root: HTMLElement, app: App): () => void {
           el(
             'div',
             {},
-            el('dt', {}, 'Karamell heute'),
-            el('dd', {}, String(climb.sweets))
+            el('dt', {}, 'Rekord ohne Landung'),
+            el('dd', {}, String(progress.chain))
           )
         ),
-        missedList(trainer),
         again,
+        book(),
+        missedList(trainer),
         el(
           'button',
           { type: 'button', class: 'quiet', onclick: () => app.exit() },
@@ -291,61 +355,95 @@ function mount(root: HTMLElement, app: App): () => void {
     offer(again);
   }
 
-  let streak = 0;
+  /** What happens on the way to the ears, the eyes and the disk. */
   function react(): void {
     for (const e of climb.events.splice(0)) {
       switch (e.is) {
         case 'bounce':
           audio.jump();
           break;
-        case 'spring':
-          audio.squash();
-          audio.whoosh();
-          break;
-        case 'break':
-          audio.bump();
-          break;
         case 'sweet':
-          audio.coin(climb.sweets);
-          view.burst(climb.x, climb.y, ['#f7bd62', '#fff3c9'], 6);
-          save(p => p.sweets++);
+          audio.coin(climb.jar);
+          view.burst(climb.x, climb.y + 0.5, ['#f7bd62', '#fff3c9'], 4);
+          break;
+        case 'flight':
+          ask('');
+          audio.fanfare();
+          say(
+            climb.floor === FLOORS
+              ? 'Auf zum Mond!'
+              : touch
+                ? 'Karamellflug! Lenke mit dem Finger.'
+                : 'Karamellflug! Lenke mit den Pfeilen.',
+            2600
+          );
+          break;
+        case 'flown':
+          audio.whoosh();
+          view.pop(climb.x, climb.y, 24);
+          say(
+            e.got === e.of
+              ? 'Alles Karamell gefangen!'
+              : `${e.got} Karamell! ${climb.floor < FLOORS ? zoneOf(climb.floor) : ''}`,
+            2200
+          );
+          save(p => (p.jar = climb.jar));
           break;
         case 'right': {
-          streak = e.clean ? streak + 1 : 0;
-          audio.right(streak - 1);
-          if (e.clean) audio.whoosh();
-          view.burst(
-            climb.x,
-            climb.y,
-            ['#ffd36b', '#93c83e', '#fff8e4', '#d8402f'],
-            e.clean ? 30 : 10
-          );
+          const i = e.floor;
+          const had = progress.friends[i]!;
+          const name = NAMES[i]!;
+          hold = view.calm ? 0 : 4;
+          audio.bump();
+          audio.pop();
+          audio.right(Math.max(0, climb.chain - 1));
+          audio.whoosh();
+          view.pop(e.plate.x, e.plate.y, e.friend === 2 ? 40 : 24);
+          if (climb.chain > 1)
+            view.shout(e.plate.x, e.plate.y, `${climb.chain}×`);
           view.feel('jubelt', 1);
-          const next = e.floor + 1;
-          save(p => (p.floor = Math.min(next, FLOORS - 1)));
-          if (next < FLOORS && zoneOf(next) !== zoneOf(e.floor)) {
-            say(zoneOf(next), 2600);
-            audio.fanfare();
-          } else if (next === FLOORS) {
-            ask('');
-            say('Nur noch ein paar Sprünge bis zum Mond!', 4000);
-          } else if (streak >= 3) say(`${streak} in Folge!`);
+          save(p => {
+            p.floor = Math.min(i + 1, FLOORS - 1);
+            p.crew = [...climb.crew];
+            p.friends[i] = Math.max(p.friends[i]!, e.friend);
+            p.chain = Math.max(p.chain, climb.chain);
+          });
+          if (e.friend === 2) view.gold.add(i);
+          if (!e.friend) say(`${name} wartet hier auf dich.`);
+          else if (climb.chain > 1) say(`${climb.chain} ohne Landung!`);
+          else if (e.friend > had)
+            say(
+              e.friend > 1
+                ? `Im Flug! ${name} wird golden.`
+                : `${name} ist dabei!`
+            );
           break;
         }
         case 'wrong':
-          streak = 0;
           audio.wrong();
           audio.clink();
           view.feel('taumelt', 1.4);
           ask(`${e.task.a} · ${e.task.b} = ${e.task.result}`, 'learn');
-          say(`Spring auf die ${e.task.result}.`, 2600);
-          save(p => p.mistakes++);
+          say(
+            e.saved
+              ? `Dein Karamell rettet ${NAMES[climb.floor]!}!`
+              : `Spring auf die ${e.task.result}.`,
+            2600
+          );
+          save(p => {
+            p.mistakes++;
+            p.jar = climb.jar;
+          });
           break;
         case 'task':
           askNow();
           break;
         case 'moon':
-          end();
+          state = 'end';
+          party = 170;
+          hud.hidden = true;
+          audio.fanfare();
+          view.pop(climb.x, climb.y, 60);
       }
     }
   }
@@ -353,12 +451,7 @@ function mount(root: HTMLElement, app: App): () => void {
   // --- Steering -----------------------------------------------------------------
 
   const held = new Set<string>();
-  const SIDE: Record<string, number> = {
-    ArrowLeft: -1,
-    KeyA: -1,
-    ArrowRight: 1,
-    KeyD: 1
-  };
+  const COLUMN = { left: 0, up: 1, right: 2, down: -1 };
   const keydown = (e: KeyboardEvent): void => {
     if (e.code === 'Escape' || e.code === 'KeyP') {
       if (state === 'play') pause();
@@ -366,16 +459,12 @@ function mount(root: HTMLElement, app: App): () => void {
       else if (e.code === 'Escape') app.exit();
       return;
     }
-    if (state !== 'play') return;
-    if (['ArrowUp', 'KeyW', 'Space'].includes(e.code)) {
-      e.preventDefault();
-      if (!e.repeat) climb.jump();
-      return;
-    }
-    if (!(e.code in SIDE)) return;
+    const move = moveOf(e);
+    if (state !== 'play' || !move) return;
     e.preventDefault();
-    climb.aim = null;
-    held.add(e.code);
+    if (move === 'left' || move === 'right') held.add(e.code);
+    if (climb.flying) climb.aim = null;
+    else if (!e.repeat) climb.pick(COLUMN[move]);
   };
   const keyup = (e: KeyboardEvent): void => void held.delete(e.code);
   let finger = -1;
@@ -384,14 +473,15 @@ function mount(root: HTMLElement, app: App): () => void {
       if (state !== 'play' || (e.target as Element).closest('button')) return;
       finger = e.pointerId;
       canvas.setPointerCapture(finger);
-      climb.jump();
     }
     if (e.pointerId !== finger) return;
-    const b = root.getBoundingClientRect();
-    climb.aim = view.column((e.clientX - b.left) / b.width);
+    const x = view.column(e.clientX - root.getBoundingClientRect().left);
+    if (climb.flying) climb.aim = x;
+    else if (e.type === 'pointerdown')
+      climb.pick(Math.max(0, Math.min(2, Math.round((x - 1.75) / 3.25))));
   };
   const lift = (e: PointerEvent): void => {
-    // It stays below the place touched last, so tapping is enough as well.
+    // It stays in the column touched last, so tapping is enough as well.
     if (e.pointerId === finger) finger = -1;
   };
   canvas.addEventListener('pointerdown', point);
@@ -416,30 +506,40 @@ function mount(root: HTMLElement, app: App): () => void {
   });
   const stop = loop(
     () => {
-      if (state === 'title') {
-        // Bounces on the spot behind the title.
-        climb.aim = 5 + Math.sin(climb.time) * 0.6;
-        climb.step();
-        climb.events = [];
-      } else if (state === 'play') {
-        climb.steer = [...held].reduce((n, k) => n + SIDE[k]!, 0);
-        climb.step();
-        climb.arrived();
+      if (state === 'pause' || (hold && hold--)) return;
+      if (state === 'play')
+        climb.steer = [...held].reduce(
+          (n, code) => n + (['ArrowLeft', 'KeyA'].includes(code) ? -1 : 1),
+          0
+        );
+      climb.step();
+      if (state === 'play') {
         react();
         hudNow();
+      } else {
+        climb.events = [];
+        if (party % 14 === 13)
+          view.burst(
+            1 + Math.random() * 8,
+            climb.base + 4 + Math.random() * 5,
+            ['#ffd36b', '#ff8f6b', '#93c83e', '#fff8e4', '#cfd3ff'],
+            22
+          );
+        if (party && !--party) end();
       }
     },
     () => {
-      if (state !== 'pause') view.draw(ctx, climb, dpr);
+      if (state !== 'pause') view.draw(ctx, climb, dpr, hold > 0);
     }
   );
   title();
   if (import.meta.env.DEV)
-    Object.assign(window, { popcorn: { climb: () => climb } });
+    Object.assign(window, { popcorn: { climb: () => climb, view } });
 
   return () => {
     stop();
     unfit();
+    unbook();
     clearTimeout(timer);
     audio.play(null);
     document.removeEventListener('keydown', keydown);
@@ -454,25 +554,25 @@ const popcorn: Game = {
   order: 30,
   title: 'Popcorn',
   about:
-    'Hüpf aus dem Topf bis zum Mond. Der richtige Teller schießt dich nach oben.',
+    'Lass es poppen! Mit jeder richtigen Antwort fliegen mehr Freunde mit zum Mond.',
   cover(c, w, h) {
     const task = { a: 7, b: 8, result: 56, key: '7x8' };
-    let n = 0;
     const climb = new Climb(
       { next: () => task, answer: () => true },
       11,
-      () => (n = (n + 0.37) % 1)
+      () => 0.37,
+      { crew: [0, 1, 7, 2, 9, 10, 4], jar: 0 }
     );
-    climb.vy = 8;
     climb.x = 5;
+    climb.y += 0.6;
     const view = new View();
     view.calm = true;
     view.scale = false;
-    view.zoom = 1.5;
+    view.zoom = 1.35;
+    view.gold.add(7);
     view.size(w, h);
-    view.jumpTo(climb, 1);
-    climb.y += 4.3;
-    view.draw(c, climb, c.getTransform().a);
+    view.jumpTo(climb, 0.7);
+    view.draw(c, climb, c.getTransform().a, true);
   },
   mount
 };

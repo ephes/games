@@ -1,8 +1,50 @@
-.sweets::before {
+.popcorn .crew::before,
+.popcorn .jar::before {
   content: '';
   width: 18px;
-  height: 14px;
+  height: 18px;
   margin-right: 7px;
-  border-radius: 4px;
-  background: linear-gradient(#f7bd62 45%, #d9822b 45%);
+}
+.popcorn .crew::before {
+  background:
+    radial-gradient(circle at 30% 32%, #ffd36b 26%, transparent 28%),
+    radial-gradient(circle at 70% 32%, #ffd36b 26%, transparent 28%),
+    radial-gradient(circle at 30% 68%, #ffc83d 26%, transparent 28%),
+    radial-gradient(circle at 70% 68%, #ffc83d 26%, transparent 28%), #e08a1e;
+  border-radius: 9px;
+}
+.popcorn .jar::before {
+  border: 2px solid var(--tinte);
+  border-radius: 3px 3px 6px 6px;
+  background: linear-gradient(#e8902f, #e8902f) bottom / 100% var(--full)
+    no-repeat;
+}
+.popcorn .book {
+  width: 100%;
+}
+.popcorn .book h3 {
+  font-size: 17px;
+}
+.bookpicture {
+  width: 100%;
+  aspect-ratio: 6 / 4;
+  max-height: 210px;
+}
+.bookpicture canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+@media (max-height: 560px) and (min-width: 620px) {
+  .bookpicture {
+    aspect-ratio: 12 / 2.2;
+  }
+  /* Beside the plates, not over the popcorn that floats above them. */
+  .popcorn .note {
+    position: absolute;
+    top: 66px;
+    left: calc(14px + var(--links));
+    max-width: 28%;
+    margin: 0;
+  }
 }
