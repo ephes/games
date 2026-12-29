@@ -152,11 +152,40 @@ export function plantAt(c: Ctx, id: string, g: number, sway: number): void {
 }
 
 export interface BedLook {
-  now: number;
   growth: number;
   /** Rows counted so far while the solution is shown; -1 is none. */
   counted?: number;
   time: number;
+}
+
+/** Where the plants of a bed stand and how big they are. */
+export function places(
+  w: number,
+  h: number,
+  a: number,
+  b: number
+): {
+  rim: number;
+  size: number;
+  ch: number;
+  x(i: number): number;
+  y(row: number): number;
+} {
+  const rim = Math.max(5, Math.min(w, h) * 0.055);
+  const iw = w - rim * 3.2;
+  const ih = h - rim * 3.6;
+  const ch = ih / a;
+  // Close enough together that a row reads as a row.
+  const cw = Math.min(iw / b, Math.max(ch * 2, iw / 9));
+  const x1 = rim * 1.6 + (iw - cw * b) / 2;
+  return {
+    rim,
+    ch,
+    // Plants may be taller than their row, rows in front cover those behind.
+    size: Math.min(cw * 1.05, ch * 1.5, h * 0.42),
+    x: i => x1 + (i + 0.5) * cw,
+    y: row => rim * 1.4 + (row + 1) * ch - ch * 0.12
+  };
 }
 
 /** A bed seen from above and in front, `a` rows with `b` plants each. */
@@ -164,51 +193,63 @@ export function bed(
   c: Ctx,
   w: number,
   h: number,
-  b: Bed | null,
+  b: Pick<Bed, 'a' | 'b' | 'crop' | 'giant' | 'gold'> | null,
   look: BedLook
 ): void {
-  const rim = Math.max(5, Math.min(w, h) * 0.055);
+  const { rim, ch, size, x, y } = places(w, h, b?.a ?? 5, b?.b ?? 5);
   c.fillStyle = 'rgba(58, 60, 20, 0.22)';
   box(c, 0, rim * 0.6, w, h - rim * 0.6, rim * 1.2);
   c.fill();
-  c.fillStyle = down(c, 0, h, '#c98d52', '#9a6231');
+  c.fillStyle = b?.gold
+    ? down(c, 0, h, '#ffe28a', '#e0a01c')
+    : down(c, 0, h, '#c98d52', '#9a6231');
   box(c, 0, 0, w, h - rim * 0.7, rim);
   c.fill();
   c.fillStyle = down(c, rim, h, '#6f4526', '#5a3519');
   box(c, rim, rim, w - rim * 2, h - rim * 2.7, rim * 0.6);
   c.fill();
-  const x0 = rim * 1.6;
-  const y0 = rim * 1.4;
-  const iw = w - x0 * 2;
-  const ih = h - rim * 3.6;
   if (!b) {
     c.strokeStyle = 'rgba(255, 230, 190, 0.16)';
     c.lineWidth = rim * 0.35;
     c.lineCap = 'round';
     for (let i = 0; i < 5; i++) {
       c.beginPath();
-      c.moveTo(x0 + rim, y0 + ((i + 0.5) * ih) / 5);
-      c.lineTo(w - x0 - rim, y0 + ((i + 0.5) * ih) / 5);
+      c.moveTo(rim * 2.6, y(i) - ch * 0.38);
+      c.lineTo(w - rim * 2.6, y(i) - ch * 0.38);
       c.stroke();
     }
     return;
   }
-  const ch = ih / b.a;
-  // Close enough together that a row reads as a row.
-  const cw = Math.min(iw / b.b, Math.max(ch * 2, iw / 9));
-  const x1 = x0 + (iw - cw * b.b) / 2;
-  // Plants may be taller than their row, rows in front cover those behind.
-  const size = Math.min(cw * 1.05, ch * 1.5, h * 0.42);
+  const ripe = look.growth >= 1 && look.counted === undefined;
+  if (b.giant) {
+    // It trembles, as if it could hardly wait.
+    const big = Math.min(w * 0.8, h * 0.92) * (0.35 + look.growth * 0.65);
+    c.save();
+    c.translate(w / 2 + (ripe ? Math.sin(look.time * 31) * 1.2 : 0), h * 0.86);
+    c.scale(big * 1.25, big);
+    c.fillStyle = '#7d5030';
+    oval(c, 0, 0, 0.42, 0.13);
+    c.fill();
+    c.scale(0.8, 1);
+    plantAt(c, b.crop, look.growth, Math.sin(look.time * 1.7));
+    c.restore();
+    return;
+  }
   for (let r = 0; r < b.a; r++) {
-    const y = y0 + (r + 1) * ch - ch * 0.12;
     const lit = look.counted !== undefined && r < look.counted;
     c.fillStyle = lit ? 'rgba(255, 211, 107, 0.55)' : 'rgba(0, 0, 0, 0.12)';
-    box(c, x0, y - ch * 0.8, iw, ch * 0.86, Math.min(ch * 0.4, rim));
+    box(
+      c,
+      rim * 1.6,
+      y(r) - ch * 0.8,
+      w - rim * 3.2,
+      ch * 0.86,
+      Math.min(ch * 0.4, rim)
+    );
     c.fill();
     for (let i = 0; i < b.b; i++) {
       c.save();
-      c.translate(x1 + (i + 0.5) * cw, y);
-      const ripe = look.growth >= 1 && look.counted === undefined;
+      c.translate(x(i), y(r));
       const hop = ripe
         ? Math.max(0, Math.sin(look.time * 3 - i * 0.45 - r * 0.3)) ** 8 * 0.12
         : 0;
@@ -216,6 +257,19 @@ export function bed(
       c.scale(size, size);
       plantAt(c, b.crop, look.growth, Math.sin(look.time * 1.7 + i * 0.7 + r));
       c.restore();
+    }
+  }
+  if (b.gold) {
+    c.fillStyle = '#fff3b8';
+    for (let i = 0; i < 7; i++) {
+      const s = Math.max(0, Math.sin(look.time * 2.2 + i * 2.1)) * rim * 1.5;
+      const px = rim * 2 + hash(i + 2) * (w - rim * 4);
+      const py = rim * 2 + hash(i + 21) * (h - rim * 5);
+      const k = s * 0.24;
+      // prettier-ignore
+      poly(c, px, py - s, px + k, py - k, px + s, py, px + k, py + k,
+        px, py + s, px - k, py + k, px - s, py, px - k, py - k);
+      c.fill();
     }
   }
 }
@@ -283,7 +337,8 @@ export function scenery(
   w: number,
   h: number,
   horizon: number,
-  helpers: string[]
+  helpers: string[],
+  shed = true
 ): void {
   c.fillStyle = down(c, 0, horizon, '#9fd8ea', '#e6f5dc');
   c.fillRect(0, 0, w, horizon + 2);
@@ -318,23 +373,25 @@ export function scenery(
   }
   c.fillStyle = down(c, horizon - 4, h, '#8cc468', '#5f9c48');
   c.fillRect(0, horizon, w, h - horizon);
-  // Garden shed.
-  c.save();
-  c.translate(Math.max(u * 1.6, w * 0.09), horizon + u * 0.25);
-  c.scale(u, u);
-  c.fillStyle = '#fffaf0';
-  box(c, -0.9, -1.2, 1.8, 1.2, 0.04);
-  c.fill();
-  c.fillStyle = '#d8402f';
-  poly(c, -1.15, -1.1, 0, -2, 1.15, -1.1);
-  c.fill();
-  c.fillStyle = '#2f7f93';
-  box(c, -0.62, -0.85, 0.5, 0.85, 0.05);
-  c.fill();
-  c.fillStyle = '#ffd36b';
-  box(c, 0.15, -0.85, 0.45, 0.42, 0.04);
-  c.fill();
-  c.restore();
+  if (shed) {
+    // Garden shed.
+    c.save();
+    c.translate(Math.max(u * 1.6, w * 0.09), horizon + u * 0.25);
+    c.scale(u, u);
+    c.fillStyle = '#fffaf0';
+    box(c, -0.9, -1.2, 1.8, 1.2, 0.04);
+    c.fill();
+    c.fillStyle = '#d8402f';
+    poly(c, -1.15, -1.1, 0, -2, 1.15, -1.1);
+    c.fill();
+    c.fillStyle = '#2f7f93';
+    box(c, -0.62, -0.85, 0.5, 0.85, 0.05);
+    c.fill();
+    c.fillStyle = '#ffd36b';
+    box(c, 0.15, -0.85, 0.45, 0.42, 0.04);
+    c.fill();
+    c.restore();
+  }
   // Fence.
   c.fillStyle = '#fffaf0';
   for (let x = -4; x < w; x += u * 0.62) {
