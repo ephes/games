@@ -6,6 +6,7 @@ import {
   BEAM,
   CUSHION,
   type Event,
+  FEWER,
   FLOOD,
   GIFT,
   GLOW,
@@ -253,7 +254,7 @@ describe('Krümelklau', () => {
       expect(raid.cat.mood).not.toBe('hunts');
     }
     expect(raid.cat.mood).toBe('sleeps');
-    expect(walked).toBeGreaterThan(60);
+    expect(walked).toBeGreaterThan(40);
     expect(lit).toBeGreaterThan(30);
 
     // Whoever goes on in the light is hunted and loses what it carries.
@@ -474,11 +475,135 @@ describe('Krümelklau', () => {
     raid.step();
     expect(raid.brought).toBe(1);
     expect(raid.ants).toBe(3);
-    // Home in time: the music may go on.
+    // Home in time: it looks all the same, but finds nobody.
     raid.events = [];
+    raid.aim = { x: 10, y: 14 };
+    until(raid, 'peeks');
+    until(raid, 'sleeps');
+    expect(raid.events).toContainEqual({ is: 'phew' });
+    expect(raid.events).not.toContainEqual({ is: 'seen' });
+  });
+
+  it('shows its light to everybody on the first blanket', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const { raid } = start(0, seed);
+      let lit = 0;
+      let shone = 0;
+      let mood = '';
+      let from = 0;
+      // Thinks for 5 seconds and carries home one by one. Stops when the cat
+      // stirs, or never looks up at all.
+      const stops = seed % 2 === 0;
+      for (let n = 0; n < 60 * 240 && raid.phase === 'steal'; n++) {
+        if (raid.cat.mood !== mood) {
+          if (mood === 'peeks' && raid.cat.mood === 'sleeps')
+            expect(raid.time - from).toBeGreaterThan(1.5);
+          mood = raid.cat.mood;
+          from = raid.time;
+        }
+        if (stops && raid.watched) raid.aim = null;
+        else if (n % 6 === 0) {
+          const b = raid.biscuits.find(b => b.value === raid.task.result);
+          const thinks = raid.time - raid.since < 5;
+          const to = raid.pile.length ? NEST : thinks ? null : b;
+          raid.aim = to
+            ? gap(to, raid) < 0.4
+              ? { ...to }
+              : way(raid, to)
+            : null;
+        }
+        raid.step();
+        if (raid.lit && !raid.dry && raid.pile.length) {
+          lit++;
+          if (!shone) shone = raid.brought + 1;
+        }
+      }
+      expect(raid.phase, `seed ${seed}`).not.toBe('steal');
+      expect(shone, `seed ${seed}`).toBeGreaterThan(0);
+      expect(shone, `seed ${seed}`).toBeLessThan(5);
+      expect(lit, `seed ${seed}`).toBeGreaterThan(stops ? 45 : 15);
+      if (stops) expect(raid.caught).toBe(0);
+    }
+  });
+
+  it('does not hunt for what is picked up in the middle of its light', () => {
+    const { raid } = start(2, 6);
+    grab(raid);
+    raid.biscuits = [];
+    raid.beetles = [];
+    Object.assign(raid, { x: 6, y: 12, startled: true });
+    until(raid, 'stirs');
+    raid.pile = [];
+    for (let n = 0; n < 600 && !raid.lit; n++) raid.step();
+    expect(raid.lit).toBe(true);
     raid.step();
-    expect(raid.cat.mood).toBe('sleeps');
-    expect(raid.events).toContainEqual({ is: 'calm' });
+    raid.pile = [{ value: 1, clean: true }];
+    for (let n = 0; n < 600 && raid.lit; n++) {
+      pace(raid);
+      raid.step();
+      expect(raid.cat.mood).toBe('peeks');
+    }
+    // Once the light has been away it counts like any other.
+    raid.step();
+    raid.cat.beam = Math.atan2(raid.y - raid.cat.y, raid.x - raid.cat.x);
+    for (let n = 0; n < 60 && raid.cat.mood === 'peeks'; n++) {
+      pace(raid);
+      raid.step();
+    }
+    expect(raid.cat.mood).toBe('hunts');
+  });
+
+  it('gives the third star only to whoever was never caught', () => {
+    const { raid } = start(0, 6);
+    expect(raid.neat).toBe(true);
+    grab(raid);
+    Object.assign(raid, { x: 6, y: 12 });
+    Object.assign(raid.cat, { x: 6, y: 12, mood: 'hunts', since: 1 });
+    raid.step();
+    expect(raid.caught).toBe(1);
+    expect(raid.neat).toBe(false);
+  });
+
+  it('is awake from the first stir until it sleeps again', () => {
+    const { raid } = start(0, 6);
+    for (const mood of ['sleeps', 'carried'] as const) {
+      raid.cat.mood = mood;
+      expect(raid.awake).toBe(false);
+    }
+    for (const mood of ['stirs', 'peeks', 'hunts', 'sniffs'] as const) {
+      raid.cat.mood = mood;
+      expect(raid.awake).toBe(true);
+    }
+  });
+
+  it('blinks after a wrong biscuit on the way, and everybody stands still', () => {
+    const { raid } = start(0, 5);
+    Object.assign(raid, { phase: 'carry', open: false, x: 10, y: 5.8 });
+    raid.biscuits = [];
+    grab(raid, false);
+    expect(raid.hush).toBeGreaterThan(1);
+    raid.aim = { ...NEST };
+    const { y } = raid;
+    for (let n = 0; n < 60; n++) raid.step();
+    expect(raid.y).toBe(y);
+    for (let n = 0; n < 60; n++) raid.step();
+    expect(raid.events).toContainEqual({ is: 'lull' });
+    expect(raid.y).toBeGreaterThan(y);
+  });
+
+  it('wants fewer biscuits where it was carried off before', () => {
+    const teacher = {
+      next: () => ({ a: 6, b: 7, result: 42, key: '6x7' }),
+      answer: () => true
+    };
+    const raid = new Raid(2, teacher, seeded(3), [], true);
+    Object.assign(raid, { phase: 'carry', open: false, x: 10, y: 5.8 });
+    raid.biscuits = [];
+    for (let i = 0; i < FEWER; i++) grab(raid);
+    raid.aim = { ...NEST };
+    for (let n = 0; n < 60 * 12; n++) raid.step();
+    expect(raid.done).toBe(true);
+    expect(raid.treats).toBe(FEWER);
   });
 
   it('carries the cat away with three right biscuits', () => {

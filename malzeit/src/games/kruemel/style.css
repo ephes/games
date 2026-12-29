@@ -57,6 +57,24 @@
   font-size: 17px;
   line-height: 1.2;
 }
+/* Held sideways: the task stands beside the blanket. */
+.hud.beside .hudright > .count {
+  position: absolute;
+  bottom: calc(12px + var(--unten));
+  left: calc(14px + var(--links));
+}
+.hud.beside > .question,
+.hud.beside > .note {
+  max-width: calc(var(--side) - var(--links) - 22px);
+  margin: 14px 0 0;
+}
+.hud.beside > .question {
+  padding: 2px 14px 8px;
+  font-size: 44px;
+  text-align: center;
+  text-wrap: balance;
+  white-space: normal;
+}
 @media (max-height: 520px) {
   .panel > .photo {
     max-width: 190px;

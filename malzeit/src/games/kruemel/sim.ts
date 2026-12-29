@@ -9,7 +9,10 @@ import { choices, type Rnd, type Task } from '../../core/tasks.ts';
  * does. It lifts its head and lets its look wander over the blanket like a
  * lamp. In its light whoever stands still is safe and whoever walks is hunted,
  * until home, below a cup, or caught; in the dark one may creep on. A cup comes
- * along with whoever is below it while there is danger.
+ * along with whoever is below it while there is danger. A look goes on to its
+ * end even if the thief is home by then, and on the first blanket the cat keeps
+ * trying until its light has touched a thief once. Only the last load ends it,
+ * then the cat itself is next.
  *
  * For three biscuits at once the ants dress up the cat. What it once wore on a
  * blanket it wears there from then on, until the costume is complete. When all
@@ -41,10 +44,17 @@ const SNIFF = 2.2;
 const STROLL = 5;
 /** Closer to the nest than this the cat is not woken by steps. */
 const QUIET = 6.5;
+/** On the first blanket the light is met this far from the nest: so far that
+ * nobody is home before it comes. */
+const LESSON = 9.5;
+/** Seconds the carried cat blinks after a wrong biscuit; nobody moves. */
+const HUSH = 1.3;
 /** Seconds the ants wait with the cushion so that a new task can be read. */
 const READ = 0.8;
 /** Biscuits that keep the cat asleep while it is carried away. */
 export const TREATS = 3;
+/** The same where the cat was carried away before. */
+export const FEWER = 2;
 /** From this many biscuits at once on, every pile that is higher than the ones
  * before brings something to dress the cat with. */
 export const GIFT = 3;
@@ -258,12 +268,12 @@ export type Event =
         /** The clockwork mouse whirs off. */
         | 'whir'
         | 'phew'
-        /** The thief was home before it looked. */
-        | 'calm'
         | 'seen'
         /** All biscuits are home, the cat is next; it is lifted. */
         | 'big'
         | 'lift'
+        /** After a wrong biscuit the carried cat has shut its eyes again. */
+        | 'lull'
         | 'parade'
         | 'done';
     };
@@ -318,6 +328,10 @@ export class Raid {
   busy = 0;
   /** Right biscuits the carried cat has had. */
   treats = 0;
+  /** So many it wants; fewer on a blanket it was carried off before. */
+  readonly meals: number;
+  /** Seconds it still blinks while it is carried. */
+  hush = 0;
   task!: Task;
   /** The task is not solved yet and its biscuits lie there. */
   open = false;
@@ -361,6 +375,11 @@ export class Raid {
   private look: Look | null = null;
   /** Something crunched, so it wakes wherever the thief is. */
   private startled = false;
+  /** It lies in the light with nothing to hide; what it picks up there does
+   * not count until the light has been away once. */
+  private spared = false;
+  /** Its light has touched a thief. */
+  private shone = false;
   /** Seconds it has walked in its sleep. */
   private asleep = 0;
   private number: number;
@@ -369,13 +388,16 @@ export class Raid {
   private teacher: Teacher;
   private rnd: Rnd;
 
-  /** `found` are the things the cat has worn in earlier rounds. */
+  /** `found` are the things the cat has worn in earlier rounds; `again` if it
+   * was carried off this blanket before. */
   constructor(
     level: number,
     teacher: Teacher,
     rnd: Rnd = Math.random,
-    found: readonly number[] = []
+    found: readonly number[] = [],
+    again = false
   ) {
+    this.meals = again ? FEWER : TREATS;
     this.number = level;
     this.level = LEVELS[level]!;
     this.teacher = teacher;
@@ -455,8 +477,10 @@ export class Raid {
     this.open = true;
     this.since = this.time;
     this.biscuits = [];
-    const row = ROWS[this.treats];
+    const row = ROWS[this.treats + TREATS - this.meals];
     const first = this.time === 0 && this.level.things < 4;
+    // Far out, so that the light is there before the thief is home.
+    const bottom = this.lesson && !first ? 13 : H - 5;
     choices(
       this.task,
       this.phase === 'steal' ? this.level.answers : LANES.length,
@@ -465,7 +489,7 @@ export class Raid {
       this.biscuits.push({
         // The very first ones lie near the nest.
         ...(this.phase === 'steal'
-          ? this.place(1.7, first ? 9 : 1.8)
+          ? this.place(1.7, first ? 9 : 1.8, bottom)
           : { x: LANES[i]!, y: row! }),
         value,
         gone: false,
@@ -505,6 +529,14 @@ export class Raid {
       this.pile.length > 0 &&
       (mood === 'stirs' || mood === 'peeks' || mood === 'sniffs')
     );
+  }
+  /** Letting go of the ant has to stop it now. */
+  get awake(): boolean {
+    return this.cat.mood !== 'sleeps' && this.cat.mood !== 'carried';
+  }
+  /** Nobody on this blanket has met the light yet. */
+  private get lesson(): boolean {
+    return this.number === 0 && !this.shone;
   }
   /** In the light of its look. */
   get lit(): boolean {
@@ -552,7 +584,7 @@ export class Raid {
       const more =
         this.phase === 'steal'
           ? this.left > 0
-          : this.phase === 'carry' && this.treats < TREATS;
+          : this.phase === 'carry' && this.treats < this.meals;
       if (this.wait <= 0 && more) this.ask();
       return;
     }
@@ -579,12 +611,13 @@ export class Raid {
     this.tumble(b);
   }
 
-  /** The carried cat chews, or a new task has only just come. */
+  /** The carried cat chews or blinks, or a new task has only just come. */
   private get chewing(): boolean {
     return (
       this.phase === 'carry' &&
-      this.treats < TREATS &&
-      (!this.open || this.time - this.since < READ)
+      (this.hush > 0 ||
+        (this.treats < this.meals &&
+          (!this.open || this.time - this.since < READ)))
     );
   }
 
@@ -728,20 +761,19 @@ export class Raid {
         this.doze();
         return;
       case 'stirs':
-        if (!loot) this.relax();
-        else if (c.since > this.look!.stir) {
+        if (c.since > this.look!.stir) {
           if (this.look!.dream) {
             this.settle(0.6);
             this.events.push({ is: 'dream' });
             return;
           }
+          if (this.lesson) this.aimLook();
           this.mood('peeks');
           this.events.push({ is: 'peek' });
         }
         return;
       case 'peeks':
-        if (!loot) this.relax();
-        else this.peek();
+        this.peek();
         return;
       case 'hunts':
         if (this.cup && loot) {
@@ -828,15 +860,17 @@ export class Raid {
     if (this.moving) this.nap -= DT * (1 + (loot - 1) * 0.12);
     // On every blanket it lifts its head by the third biscuit.
     if (!this.looks && this.brought + loot >= 3 && this.moving) this.nap = 0;
-    const far = dist(this, NEST) > (this.looks ? QUIET : 5);
+    const { lesson } = this;
+    if (lesson && this.brought + loot >= 2 && this.moving) this.nap = 0;
+    const far = dist(this, NEST) > (lesson ? LESSON : this.looks ? QUIET : 5);
     if (!this.startled && (this.nap > 0 || !far || this.dry)) return;
     this.startled = false;
     this.fed = false;
     const first = this.looks++ === 0;
     this.look = {
-      stir: 0.8 + this.rnd() * 0.5,
-      dream: !first && this.rnd() < 0.18,
-      again: !first && this.rnd() < 0.35 && this.flood > BEFORE + 4,
+      stir: lesson ? 0.5 : 0.8 + this.rnd() * 0.5,
+      dream: !first && !lesson && this.rnd() < 0.18,
+      again: !first && !lesson && this.rnd() < 0.35 && this.flood > BEFORE + 4,
       way: 1,
       left: 0,
       speed: this.level.sweep,
@@ -858,11 +892,20 @@ export class Raid {
     l.way = at > 0 ? 1 : -1;
     l.left = 2 * half;
     c.beam = mid - l.way * half;
+    if (!this.lesson) return;
+    // Not from far away, but still so that it can be seen coming.
+    l.left = Math.max(1.6, half - Math.abs(at) + 0.8);
+    c.beam = mid + at - l.way * 0.8;
   }
   private peek(): void {
     const c = this.cat;
     const l = this.look!;
-    if (this.lit && this.moving && !this.dry) this.doubt += DT;
+    const loot = this.pile.length > 0;
+    if (!this.lit) this.spared = false;
+    else if (!loot) this.spared = true;
+    const prey = this.lit && !this.dry && loot && !this.spared;
+    if (prey) this.shone = true;
+    if (prey && this.moving) this.doubt += DT;
     else this.doubt = Math.max(0, this.doubt - DT);
     if (this.doubt > GRACE) {
       this.doubt = 0;
@@ -888,7 +931,8 @@ export class Raid {
     c.beam += l.way * v;
     l.left -= v;
     if (l.left > 0) return;
-    if (!l.again) {
+    // For a second look there has to be somebody out there.
+    if (!l.again || !this.pile.length) {
       this.settle();
       this.events.push({ is: 'phew' });
       return;
@@ -901,11 +945,6 @@ export class Raid {
     this.aimLook();
     this.mood('stirs');
     this.events.push({ is: 'blink' });
-  }
-  /** Nothing to look for any more. */
-  private relax(): void {
-    this.settle();
-    this.events.push({ is: 'calm' });
   }
   private settle(sound = 1): void {
     this.mood('sleeps');
@@ -969,7 +1008,7 @@ export class Raid {
         this.things.length +
         this.cups.length +
         (this.mouse ? 1 : 0);
-      if (more && this.busy > 0.2) {
+      if (more && this.busy > (this.meals < TREATS ? 0.1 : 0.2)) {
         this.busy = 0;
         const { mouse } = this;
         this.mouse = null;
@@ -1003,7 +1042,11 @@ export class Raid {
     if (this.phase === 'carry') {
       c.x = this.x;
       c.y = this.y;
-      if (this.treats < TREATS || !this.home) return;
+      if (this.hush > 0) {
+        this.hush -= DT;
+        if (this.hush <= 0) this.events.push({ is: 'lull' });
+      }
+      if (this.treats < this.meals || !this.home) return;
       this.phase = 'parade';
       this.busy = 0;
       this.events.push({ is: 'parade' });
@@ -1054,6 +1097,7 @@ export class Raid {
       // It crunches. Whoever carries something stands still now and has time to
       // look at the solution.
       if (this.pile.length && this.cat.mood === 'sleeps') this.startled = true;
+      if (this.phase === 'carry') this.hush = HUSH;
       this.events.push({
         is: 'wrong',
         task: this.task,
@@ -1102,11 +1146,11 @@ export class Raid {
     this.events.push({ is: 'big' });
   }
 
-  /** Few slips; a wrong biscuit, a caught or washed ant is one. */
+  /** Never caught, and few slips; a wrong biscuit or a washed ant is one. */
   get neat(): boolean {
-    return this.mistakes + this.washed + this.caught <= 2;
+    return this.caught === 0 && this.mistakes + this.washed <= 2;
   }
-  /** One for the cat, one for a high pile, one for few slips. */
+  /** One for the cat, one for a high pile, one for a clean theft. */
   get stars(): number {
     return 1 + (this.tower >= GIFT ? 1 : 0) + (this.neat ? 1 : 0);
   }

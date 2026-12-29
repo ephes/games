@@ -167,7 +167,7 @@ function mount(root: HTMLElement, app: App): () => void {
   };
   let level = open();
   const lay = (n: number): Raid =>
-    new Raid(n, trainer, Math.random, progress.things);
+    new Raid(n, trainer, Math.random, progress.things, progress.stars[n]! > 0);
   let raid = lay(level);
   view.level(level);
   let state: 'title' | 'play' | 'pause' | 'end' = 'title';
@@ -435,7 +435,7 @@ function mount(root: HTMLElement, app: App): () => void {
             [
               ['Mops ist weg', true],
               [`Turm mit ${GIFT} Keksen`, raid.tower >= GIFT],
-              ['Höchstens 2 Patzer', raid.neat]
+              ['Nie erwischt, kaum Patzer', raid.neat]
             ] as const
           ).map(([what, ok]) =>
             el(
@@ -475,6 +475,10 @@ function mount(root: HTMLElement, app: App): () => void {
   const searching = (): boolean => raid.open && raid.missed;
   /** The sign on the blanket says the same without words. */
   function warn(): void {
+    if (!raid.watched) {
+      if (raid.home) say('Zu spät, Mops! Alles daheim.', 2200);
+      return;
+    }
     // After a mistake the solution stays, there is time to read it now.
     if (searching()) say(search(), 9000, 'alarm');
     else if (raid.cat.mood === 'peeks')
@@ -515,11 +519,12 @@ function mount(root: HTMLElement, app: App): () => void {
           ask(`${e.task.a} · ${e.task.b} = ${e.task.result}`, 'learn');
           say(
             raid.phase === 'carry'
-              ? `Mops mag lieber die ${e.task.result}.`
+              ? `Pst! Er mag lieber die ${e.task.result}.`
               : `Zerbröselt! ${search()}`,
             2800
           );
           view.burst(e.at, ['#d9983f', '#f5c878'], 18);
+          if (raid.phase === 'carry') audio.play(null);
           break;
         case 'home':
           audio.fanfare();
@@ -559,7 +564,7 @@ function mount(root: HTMLElement, app: App): () => void {
           break;
         case 'rest':
           audio.tick();
-          if (!searching() && !raid.moving)
+          if (raid.watched && !searching() && !raid.moving)
             say(raid.cup ? 'Nur ein Becher?' : 'Nur ein Keks?', 9000, 'alarm');
           break;
         case 'blink':
@@ -571,10 +576,6 @@ function mount(root: HTMLElement, app: App): () => void {
           audio.pop();
           say(searching() ? search() : 'Puh! Er schläft weiter.', 1500);
           if (raid.open && !raid.missed) askNow();
-          break;
-        case 'calm':
-          audio.play(SONG);
-          if (note.classList.contains('alarm')) note.classList.remove('show');
           break;
         case 'sniff':
           audio.tick();
@@ -602,9 +603,12 @@ function mount(root: HTMLElement, app: App): () => void {
           streak = 0;
           view.burst(raid, ['#d9983f', '#fff0d6', '#f5c878'], 16 + 8 * e.pile);
           say(
-            e.pile > 1
-              ? `Mampf! ${e.pile} Kekse sind weg.`
-              : 'Mampf! Der Keks ist weg.',
+            // The first time it takes the star for a clean theft as well.
+            raid.caught === 1 && raid.mistakes + raid.washed <= 2
+              ? `Mampf! ${e.pile > 1 ? `${e.pile} Kekse` : 'Keks'} und Stern weg!`
+              : e.pile > 1
+                ? `Mampf! ${e.pile} Kekse sind weg.`
+                : 'Mampf! Der Keks ist weg.',
             2800
           );
           audio.play(SONG);
@@ -641,16 +645,19 @@ function mount(root: HTMLElement, app: App): () => void {
           if (!raid.bare) say('Hau ruck!', 1400);
           view.burst(CUSHION, ['#a57abb', '#ffd36b', '#fff8e4'], 24);
           break;
+        case 'lull':
+          audio.play(MARCH);
+          break;
         case 'treat':
           audio.right(streak++);
           ask(`${raid.task.a} · ${raid.task.b} = ${raid.task.result}`, 'good');
           view.burst(raid, ['#f5c878', '#d9983f', '#ee6f8f'], 20);
           say(
             [
-              'Er schmatzt und schläft.',
+              'Tief und fest. Raus mit ihm!',
               'Noch einer, dann ist Ruhe.',
-              'Tief und fest. Raus mit ihm!'
-            ][e.count - 1]!,
+              'Er schmatzt und schläft.'
+            ][raid.meals - e.count]!,
             2200
           );
           break;
@@ -721,7 +728,7 @@ function mount(root: HTMLElement, app: App): () => void {
         (raid.moving || Math.hypot(to.x - raid.x, to.y - raid.y) < 2);
       raid.aim = null;
       // A finger that comes down in the light waits until the light is gone.
-      waits = brakes || raid.lit;
+      waits = brakes || (raid.watched && raid.lit);
       dark = 0;
       since = performance.now();
       finger = e.pointerId;
@@ -733,11 +740,15 @@ function mount(root: HTMLElement, app: App): () => void {
     if (!waits) raid.aim = view.at(spot.x, spot.y);
   };
   // After a tap the ant walks there; a finger that was held steers, and
-  // letting go stops.
+  // letting go stops. While the cat is awake it always does, however short the
+  // touch was.
   const lift = (e: PointerEvent): void => {
     if (e.pointerId !== finger) return;
     finger = -1;
-    if (waits || brakes || performance.now() - since > 260) raid.aim = null;
+    const tapped = performance.now() - since <= 260;
+    if (waits || brakes || raid.awake || !tapped) raid.aim = null;
+    if (tapped && raid.awake && !raid.watched && raid.cat.mood !== 'peeks')
+      say(touch ? 'Lass den Finger drauf!' : 'Halte die Maustaste fest!', 1500);
     waits = brakes = false;
   };
   canvas.addEventListener('pointerdown', point);
@@ -758,6 +769,8 @@ function mount(root: HTMLElement, app: App): () => void {
   const unfit = fit(canvas, (w, h, d) => {
     dpr = d;
     view.size(w, h, h < 520 ? 84 : 128);
+    hud.classList.toggle('beside', view.side > 0);
+    hud.style.setProperty('--side', `${view.side}px`);
     view.draw(ctx, raid, dpr);
   });
   const stop = loop(
@@ -790,8 +803,8 @@ function mount(root: HTMLElement, app: App): () => void {
       // sees what it means before anything happens.
       if (
         level === 0 &&
-        raid.looks === 1 &&
         lessons > 0 &&
+        raid.pile.length > 0 &&
         raid.moving &&
         !raid.dry &&
         near(0.08)

@@ -43,6 +43,8 @@ const CLOTHS: Cloth[] = [
   { light: '#dcd6f0', dark: '#5a4a9c', grass: '#33507a', blade: '#4d6f9c' }
 ];
 const INK = '#3a1f3d';
+/** Width for the pause button beside the blanket. */
+const BUTTON = 72;
 
 export function ant(
   c: Ctx,
@@ -644,6 +646,8 @@ export class View {
   private left = 0;
   private top = 0;
   private head = 0;
+  /** Room beside the blanket for the task, on a screen held sideways. */
+  side = 0;
   private bits: Bit[] = [];
   private flights: Flight[] = [];
   /** Shown with a finger that is lifted instead of a flat hand. */
@@ -657,14 +661,17 @@ export class View {
   /** 0 to 1: how dark it is around the look of the cat. */
   private gloom = 0;
 
-  /** `head` is what the task covers at the upper edge. */
+  /** `head` is what the task covers at the upper edge. Where it is low and
+   * wide the task goes beside the blanket and covers nothing. */
   size(w: number, h: number, head: number): void {
     this.w = w;
     this.h = h;
-    this.head = head;
+    this.side = head && h < 520 && w > h * 1.4 ? Math.min(240, w * 0.33) : 0;
+    this.head = this.side ? 0 : head;
+    const wide = w - this.side - (this.side && BUTTON);
     this.u = Math.max(
-      Math.min(w / (W + 0.6), (h - head) / (H + 0.6)),
-      Math.min(21, w / (W + 0.6))
+      Math.min(wide / (W + 0.6), (h - this.head) / (H + 0.6)),
+      Math.min(21, wide / (W + 0.6))
     );
   }
   level(n: number): void {
@@ -707,10 +714,10 @@ export class View {
 
   private look(raid: Raid): void {
     const u = this.u;
-    this.left = W / 2 - this.w / 2 / u;
+    this.left = Math.min(W / 2 - this.w / 2 / u, -0.3 - this.side / u);
     const room = (this.h - this.head) / u;
     // A line of text below the task must not cover any biscuits.
-    const low = -54 / u;
+    const low = this.side ? -0.3 : -54 / u;
     const high = H + 0.3 - room;
     const top =
       high <= low ? high : Math.max(low, Math.min(high, raid.y - room / 2));
@@ -1124,7 +1131,7 @@ export class View {
   /** The look of the cat: everything else goes dark. */
   private stare(c: Ctx, raid: Raid, worn: readonly number[]): void {
     const k = raid.cat;
-    const on = raid.watched ? (k.mood === 'peeks' ? 1 : 0.45) : 0;
+    const on = k.mood === 'peeks' ? 1 : raid.watched ? 0.45 : 0;
     this.gloom += (on - this.gloom) * 0.12;
     if (this.gloom < 0.02) return;
     c.fillStyle = `rgba(42, 24, 64, ${this.gloom * 0.42})`;
@@ -1199,7 +1206,12 @@ export class View {
     c.rotate(goes ? Math.sin(t * 5.5) * 0.05 : 0);
     c.scale(1 + up * 0.1, 1 + up * 0.1);
     cushion(c, { x: 0, y: 0 });
-    cat(c, { ...raid.cat, x: 0, y: 0 }, t, worn);
+    // After a wrong biscuit it opens its eyes twice, and shuts them again.
+    const { hush } = raid;
+    const open = hush > 0.2 && (hush < 0.6 || hush > 0.75);
+    const mood = open ? 'peeks' : hush > 0 ? 'stirs' : 'carried';
+    const k = { ...raid.cat, x: 0, y: 0, mood, beam: Math.PI / 2 } as const;
+    cat(c, k, t, worn);
     c.restore();
   }
 
@@ -1302,7 +1314,8 @@ export class View {
       c.fillRect(0, 0, w, h);
     }
     const y = (raid.cat.y - this.top) * this.u;
-    if ((!hunts && !raid.watched) || y > this.head - this.u) return;
+    const looks = raid.watched || raid.cat.mood === 'peeks';
+    if ((!hunts && !looks) || y > this.head - this.u) return;
     const x = Math.max(
       34,
       Math.min(this.w - 34, (raid.cat.x - this.left) * this.u)
