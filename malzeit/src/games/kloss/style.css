@@ -11,6 +11,32 @@
     var(--dill)
   );
 }
+/* The golden pots a giant looks for, in the place of the task. */
+.goal {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: flex;
+  gap: 3px;
+  width: fit-content;
+  margin: 14px auto 0;
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: var(--milch);
+  visibility: hidden;
+}
+.goal.show {
+  visibility: visible;
+}
+.goal i {
+  width: 25px;
+  height: 25px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Cg fill='none' stroke='%23b8a894' stroke-width='1.6'%3E%3Cpath d='M9 22c-5-3-4-11-1-13h8c3 2 4 10-1 13zM8 9q4-6 8 0M7 14 2 9M17 11q6 0 1 7'/%3E%3C/g%3E%3C/svg%3E")
+    center / contain;
+}
+.goal .full {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Cg fill='%23ffcf3f' stroke='%23a06a10' stroke-width='1.6'%3E%3Cpath fill='none' d='M7 14 2 9M17 11q6 0 1 7'/%3E%3Cpath d='M9 22c-5-3-4-11-1-13h8c3 2 4 10-1 13zM8 9q4-6 8 0'/%3E%3C/g%3E%3C/svg%3E");
+}
 /* Below the hearts, clear of the task in the middle. */
 .grown {
   position: absolute;
@@ -89,4 +115,38 @@
   right: 0;
   bottom: calc(12px + var(--unten));
   left: 0;
+}
+@media (max-height: 560px) and (min-width: 540px) {
+  .goal {
+    margin-top: -36px;
+  }
+}
+/* The smallest phones sideways: right behind the hearts. */
+@media (max-height: 560px) and (min-width: 540px) and (max-width: 760px) {
+  .goal {
+    right: auto;
+    left: 168px;
+    gap: 1px;
+    padding: 6px;
+  }
+  .goal i {
+    width: 17px;
+    height: 17px;
+  }
+}
+/* Five hearts, many peas and a long way, side by side on a small phone. */
+@media (max-width: 420px) {
+  .kloss .hearts {
+    gap: 2px;
+  }
+  .kloss .hudright {
+    gap: 5px;
+  }
+  .kloss .hudrow .count {
+    padding: 0 8px;
+    font-size: 15px;
+  }
+  .kloss .hudrow .peas::before {
+    margin-right: 4px;
+  }
 }

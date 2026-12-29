@@ -8,7 +8,16 @@ import {
   poly,
   TAU
 } from '../../core/paint.ts';
-import { CAKE, type Item, LANE, PLATES, RAMP, type Run, VIEW } from './sim.ts';
+import {
+  CAKE,
+  hurts,
+  type Item,
+  LANE,
+  PLATES,
+  RAMP,
+  type Run,
+  VIEW
+} from './sim.ts';
 import type { Face } from '../../core/face.ts';
 import type { Skin } from './skins.ts';
 import * as t from './things.ts';
@@ -69,9 +78,11 @@ export const THEMES: Theme[] = [
 
 /** Distance of the camera, near by and behind a giant. */
 const BACK = 5.6;
-const FAR = 6.9;
+const FAR = 9.2;
+/** How much higher it looks down on a giant, to see what lies ahead. */
+const HIGH = 2.6;
 /** Radius of the dumpling after 0, 1 and 2 right answers, and as a giant. */
-const SIZES = [0.72, 0.84, 0.98, 1.95] as const;
+const SIZES = [0.62, 0.87, 1.14, 2] as const;
 /** Crust, crumb and icing of the cakes. */
 const CAKES = [
   ['#8a5230', '#b9774a', '#f2a0b4'],
@@ -81,6 +92,20 @@ const CAKES = [
 ] as const;
 /** Two cakes next to each other never look alike. */
 const flavour = (i: Item): number => (i.look % 2) * 2 + (i.ramp ? 1 : 0);
+/** What splashes when a giant breaks through the end of a table, per look. */
+const FILLING = [
+  ['#fffaf0', '#f2a0b4', '#d8402f', '#b9774a', '#ffd36b'],
+  ['#e8413a', '#8fc45a', '#3a1f3d', '#f4f3cf', '#3a1f3d'],
+  ['#f2a0b4', '#fffaf0', '#d8402f', '#8b5638', '#ffd36b'],
+  ['#ffd766', '#fff3c4', '#e0a526', '#fffaf0', '#d99c22']
+] as const;
+/** Bars that sound, from low to high. */
+const BARS: Record<number, [string, string]> = {
+  0: ['#e8504a', '#a32b33'],
+  2: ['#f7a823', '#b86f0c'],
+  4: ['#7cb93c', '#48801f'],
+  7: ['#4fa6bd', '#2b6f85']
+};
 /** Length of a slice of cake. */
 const SLICE = 1.6;
 
@@ -126,6 +151,10 @@ export class View {
   private roll = 0;
   private time = 0;
   private lastDist = 0;
+  /** How much cocoa sticks to the dumpling, fading to 0. */
+  private coat = 0;
+  /** Look of the table that was left last. */
+  private left = 0;
   /** Plates already passed, with the one that was right. */
   private passed: {
     z: number;
@@ -138,6 +167,7 @@ export class View {
   /** 1 right after a change of the setting, fading to 0. */
   private fade = 0;
   private back = BACK;
+  private lift = 0;
   /** Radius of the dumpling, and how fast it is growing. */
   private r: number = SIZES[0];
   private grow = 0;
@@ -178,9 +208,20 @@ export class View {
       this.w / 2 + (x + this.curve(d) - camX) * s,
       this.hy +
         // The table falls away in the distance.
-        (this.cam + (this.cam / 5200) * d * d) * s,
+        (this.cam + this.lift + (this.cam / 5200) * d * d) * s,
       s
     ];
+  }
+
+  /** For a new run: nothing of the last one stays in the picture. */
+  reset(run: Run): void {
+    this.bits = [];
+    this.flying = [];
+    this.passed = [];
+    this.fade = this.shake = this.cheer = this.coat = this.grow = 0;
+    this.sprung = 9;
+    this.r = SIZES[Math.min(run.size, 2)]!;
+    this.lastDist = run.dist;
   }
 
   // --- Reactions -----------------------------------------------------------------
@@ -246,9 +287,10 @@ export class View {
         x,
         y: i * 0.7,
         ahead: 1.4,
-        vx: Math.sign(away) * (0.05 + Math.random() * 0.13),
-        vy: 0.16 + Math.random() * 0.16,
-        vz: 0.1 + Math.random() * 0.22,
+        // To the sides, so that the way ahead stays in sight.
+        vx: Math.sign(away) * (0.14 + Math.random() * 0.16),
+        vy: 0.14 + Math.random() * 0.14,
+        vz: 0.02 + Math.random() * 0.08,
         turn: 0,
         size: n > 1 ? 0.6 : 1
       });
@@ -264,18 +306,39 @@ export class View {
   }
   /** Number of the plate at this place of the picture, or -1. */
   plateAt(x: number, y: number): number {
-    const far = this.plates.map(p => Math.hypot(p.x - x, p.y - y) / p.r);
+    // Fingers often land a little below what they mean.
+    const far = this.plates.map(
+      p => Math.hypot(p.x - x, (p.y - y) / (y > p.y ? 1.7 : 1)) / p.r
+    );
     const best = far.indexOf(Math.min(...far));
     return best >= 0 && far[best]! < 1 ? best : -1;
   }
   bounce(): void {
     this.sprung = 0;
   }
+  /** A meringue in crumbs. */
+  crumbs(run: Run): void {
+    this.burst(run, run.x, 0.1, ['#fffaf0', '#ffe0e6', '#ecd9bd'], 7);
+  }
+  splash(run: Run): void {
+    this.coat = 1;
+    this.burst(run, run.x, 0.2, ['#7a4a2b', '#a8683c', '#d9a679'], 18);
+  }
+  /** A golden pot flies off in front of the giant. */
+  pot(run: Run, item: Item): void {
+    this.smash(run, item);
+    this.burst(run, item.lane * LANE, 1, ['#ffcf3f', '#fff0a0', '#ffffff'], 20);
+  }
+  stomp(): void {
+    this.squeeze = 1;
+    if (!this.calm) this.shake = 1;
+  }
   land(): void {
     this.squeeze = 1;
   }
-  /** Through the big cake: cream all over the picture. */
-  stage(): void {
+  /** Through the big cake of a table: its filling covers the picture. */
+  stage(look: number): void {
+    this.left = look;
     this.fade = 1;
     this.flying = [];
     this.bits = [];
@@ -283,26 +346,66 @@ export class View {
 
   // --- Picture -------------------------------------------------------------------
 
-  draw(c: Ctx, run: Run, dpr: number): void {
+  /** Moves what only the picture knows; 60 times per second of the game. */
+  step(run: Run): void {
     const now = 1 / 60;
     this.time += now;
-    const theme = THEMES[run.stage % THEMES.length]!;
     // Grows and shrinks like something soft.
     this.grow +=
-      (SIZES[run.giant ? 3 : Math.min(run.size, 2)]! - this.r) * 0.05;
-    this.grow *= 0.8;
+      (SIZES[run.giant ? 3 : Math.min(run.size, 2)]! - this.r) * 0.07;
+    this.grow *= 0.84;
     this.r += this.grow;
     this.sprung += now;
     const back = run.giant ? FAR : run.gate?.boost ? BACK * 1.15 : BACK;
     this.back += (back - this.back) * 0.06;
+    this.lift += ((run.giant ? HIGH : 0) - this.lift) * 0.06;
     this.roll += (run.dist - this.lastDist) / (this.r * 0.86);
     this.lastDist = run.dist;
     this.shake *= 0.88;
     this.cheer = Math.max(0, this.cheer - now * 1.1);
+    this.coat = Math.max(0, this.coat - now * 0.3);
+    if (run.wet) this.coat = 1;
     this.squeeze *= 0.82;
     this.fade = Math.max(0, this.fade - now * 0.75);
     if (run.giant && !this.calm) this.shake = Math.max(this.shake, 0.12);
 
+    const heavy = run.has('moon') ? 0.45 : 1;
+    this.flying = this.flying.filter(f => f.y > -6 && f.ahead < VIEW);
+    for (const f of this.flying) {
+      f.x += f.vx;
+      f.y += f.vy;
+      f.ahead += f.vz;
+      f.vy -= 0.014 * heavy;
+      f.turn += 0.16 * Math.sign(f.vx);
+    }
+    this.bits = this.bits.filter(b => b.life > 0);
+    for (const b of this.bits) {
+      b.x += b.vx;
+      b.y += b.vy;
+      b.life -= b.steam ? 0.022 : 0.018;
+      if (!b.steam) b.vy += this.f * 0.0014 * heavy;
+      b.turn += 0.15;
+    }
+    if (this.bits.length > 240) this.bits.splice(0, this.bits.length - 240);
+    // Fresh from the pot.
+    if (!this.calm && !run.wet && Math.random() < 0.12) {
+      const [px, py, s] = this.at(run.x, this.back, run.x * 0.55);
+      this.bits.push({
+        x: px + (Math.random() - 0.5) * s * 1.1 * this.r,
+        y: py - (run.y + 1.8 * this.r) * s,
+        vx: 0,
+        vy: -s * 0.012,
+        size: s * 0.13,
+        color: '#ffffff',
+        life: 1,
+        turn: 0,
+        steam: true
+      });
+    }
+  }
+
+  draw(c: Ctx, run: Run, dpr: number): void {
+    const theme = THEMES[run.table.look]!;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (this.shake > 0.02)
       c.translate(
@@ -312,6 +415,7 @@ export class View {
     this.scenery(c, theme, dpr);
     const camX = run.x * 0.55;
     this.table(c, theme, run, camX);
+    this.flat(c, run, camX);
     this.things(c, theme, run, camX);
     this.particles(c);
     if (run.giant || run.gate?.boost) this.wind(c);
@@ -340,9 +444,12 @@ export class View {
 
   /** Covers everything and slides down. */
   private cream(c: Ctx): void {
+    const filling = FILLING[this.left]!;
     if (this.calm) {
-      c.fillStyle = `rgba(255, 250, 240, ${this.fade})`;
+      c.globalAlpha = this.fade;
+      c.fillStyle = filling[0];
       c.fillRect(-20, -20, this.w + 40, this.h + 40);
+      c.globalAlpha = 1;
       return;
     }
     const gone = Math.max(0, 0.8 - this.fade) / 0.8;
@@ -350,8 +457,8 @@ export class View {
     const n = 9;
     const wide = this.w / (n - 1);
     for (const [color, up] of [
-      ['#f2a0b4', 0.05],
-      ['#fffaf0', 0]
+      [filling[1], 0.05],
+      [filling[0], 0]
     ] as const) {
       c.fillStyle = color;
       c.beginPath();
@@ -364,9 +471,8 @@ export class View {
       c.fill();
     }
     // Cherries, crumbs and what else was on the cake.
-    const bits = ['#d8402f', '#f2a0b4', '#b9774a', '#d8402f', '#ffd36b'];
     for (let i = 0; i < 26; i++) {
-      c.fillStyle = bits[i % bits.length]!;
+      c.fillStyle = filling[1 + (i % (filling.length - 1))]!;
       const y = top + (0.15 + hash(i + 20) * 0.8) * this.h;
       circle(
         c,
@@ -422,7 +528,10 @@ export class View {
   private table(c: Ctx, theme: Theme, run: Run, camX: number): void {
     const far = VIEW + this.back;
     // The nearest line lies below the lower edge of the picture.
-    const near = Math.min(3, (this.cam * this.f) / (this.h * 1.08 - this.hy));
+    const near = Math.min(
+      3,
+      ((this.cam + this.lift) * this.f) / (this.h * 1.08 - this.hy)
+    );
     const [, top] = this.at(0, far, camX);
     c.fillStyle = down(c, top, this.h, theme.fog, theme.wood[0], theme.wood[1]);
     c.fillRect(-20, top, this.w + 40, this.h - top + 40);
@@ -492,6 +601,136 @@ export class View {
     haze.addColorStop(1, theme.fog + '00');
     c.fillStyle = haze;
     c.fillRect(-20, top - 2, this.w + 40, y1 - top + 2);
+  }
+
+  /** 0 before something on the way to the plates has popped up, then 1. */
+  private risen(run: Run, z: number): number {
+    if (!run.gate || z > run.gate.z || this.calm) return 1;
+    const wave = (run.time - run.gate.since) * 75;
+    return Math.min(1, Math.max(0, (wave - (z - run.dist)) / 9));
+  }
+
+  /** What lies flat on the table: cocoa, biscuits and bars that sound. */
+  private flat(c: Ctx, run: Run, camX: number): void {
+    const near = 1.3;
+    const quad = (
+      x0: number,
+      x1: number,
+      z0: number,
+      z1: number,
+      y: number,
+      color: string
+    ): void => {
+      const d0 = Math.max(near, z0 - run.dist + this.back);
+      const d1 = Math.min(VIEW + this.back, z1 - run.dist + this.back);
+      if (d1 <= d0) return;
+      const [ax, ay, s0] = this.at(x0, d0, camX);
+      const [bx] = this.at(x1, d0, camX);
+      const [ex, ey, s1] = this.at(x1, d1, camX);
+      const [fx] = this.at(x0, d1, camX);
+      c.globalAlpha = Math.min(1, (VIEW + this.back - d0) / 14);
+      c.fillStyle = color;
+      poly(
+        c,
+        ax,
+        ay - y * s0,
+        bx,
+        ay - y * s0,
+        ex,
+        ey - y * s1,
+        fx,
+        ey - y * s1
+      );
+      c.fill();
+    };
+    const reach = run.dist + VIEW;
+    for (const i of run.items) {
+      if (i.kind !== 'lake' || i.z > reach) continue;
+      // In pieces, because the table is bent.
+      for (let z = i.z; z < i.z + i.len; z += 2) {
+        const to = Math.min(z + 2, i.z + i.len);
+        quad(-3.62, 3.62, z, to, 0, '#5f3524');
+        quad(-3.42, 3.42, z, to, 0, '#7f4d2d');
+        const x = (hash(z) - 0.5) * 5 + Math.sin(this.time * 1.6 + z) * 0.4;
+        quad(
+          x - 0.7,
+          x + 0.7,
+          z + 0.6,
+          z + 0.78,
+          0,
+          'rgba(222, 170, 120, 0.7)'
+        );
+      }
+      for (let z = i.z + 1; z < i.z + i.len - 1; z += 2.6) {
+        // Marshmallows drift about.
+        const x = (hash(z + 5) - 0.5) * 6.2 + Math.sin(this.time + z) * 0.2;
+        quad(x - 0.24, x + 0.24, z, z + 0.5, 0, '#e8d3c0');
+        quad(x - 0.22, x + 0.22, z + 0.06, z + 0.5, 0.16, '#fffaf0');
+      }
+      quad(-3.62, 3.62, i.z - 0.3, i.z, 0, '#5f3524');
+      quad(-3.62, 3.62, i.z + i.len, i.z + i.len + 0.3, 0, '#5f3524');
+    }
+    for (const i of run.items) {
+      if (i.kind !== 'keks' || i.z > reach) continue;
+      const x = i.lane * LANE;
+      const n = Math.max(1, Math.round(i.len / 2.1));
+      const part = i.len / n;
+      for (let k = 0; k < n; k++) {
+        const z = i.z + k * part;
+        const under =
+          run.lane === i.lane && Math.abs(z + part / 2 - run.dist) < part / 2;
+        const y = Math.sin(this.time * 2.4 + z) * 0.03 + (under ? 0 : 0.07);
+        quad(x - 1, x + 1, z, z + part - 0.1, y - 0.08, '#a8682c');
+        quad(x - 0.97, x + 0.97, z + 0.03, z + part - 0.13, y, '#edbb6c');
+        for (const [dx, q] of [
+          [-0.55, 0.28],
+          [0, 0.28],
+          [0.55, 0.28],
+          [-0.55, 0.62],
+          [0, 0.62],
+          [0.55, 0.62]
+        ] as const)
+          quad(
+            x + dx - 0.07,
+            x + dx + 0.07,
+            z + part * q,
+            z + part * q + 0.16,
+            y,
+            '#b97a35'
+          );
+      }
+    }
+    for (const i of run.items) {
+      if (i.kind !== 'bar' || i.z > reach) continue;
+      const up = this.risen(run, i.z);
+      if (!up) continue;
+      const [light, dark] = BARS[i.look]!;
+      const since = run.dist - i.z;
+      const lit = i.gone ? Math.max(0, 1 - since / 5) : 0;
+      const w = 3.1 * up - i.look * 0.1;
+      const y = 0.16 * up * (1 - lit);
+      quad(
+        -w - 0.08,
+        w + 0.08,
+        i.z - 0.12,
+        i.z + 0.8,
+        0,
+        'rgba(58, 31, 61, 0.3)'
+      );
+      quad(-w, w, i.z - 0.08, i.z + 0.1, y * 0.4, dark);
+      quad(-w, w, i.z, i.z + 0.72, y, light);
+      quad(
+        -w + 0.15,
+        w - 0.15,
+        i.z + 0.45,
+        i.z + 0.57,
+        y,
+        'rgba(255, 255, 255, 0.4)'
+      );
+      if (lit)
+        quad(-w, w, i.z, i.z + 0.72, y, `rgba(255, 250, 220, ${lit * 0.8})`);
+    }
+    c.globalAlpha = 1;
   }
 
   /**
@@ -677,12 +916,19 @@ export class View {
         const hop =
           run.giant && !this.calm
             ? Math.abs(Math.sin(this.time * 13 + i)) * near * 0.7
-            : 0;
+            : run.has('moon')
+              ? // Everything floats a little at midnight.
+                0.7 + Math.sin(this.time * 1.3 + i * 2) * 0.45
+              : 0;
         put(x, z, hop, () =>
           sideThing(c, Math.floor(h * 97), theme, this.time)
         );
       }
 
+    // The pot the giant should head for.
+    const aim = run.giant
+      ? run.items.find(i => i.kind === 'pot' && !i.gone && i.z > run.dist)
+      : undefined;
     for (const i of run.items) {
       if (i.gone) continue;
       const x = i.lane * LANE;
@@ -720,16 +966,68 @@ export class View {
           );
           break;
         case 'torte':
-          put(x, i.z, 0, () => t.torte(c, this.time));
+          put(x, i.z, 0, () =>
+            run.table.look === 1
+              ? t.melon(c)
+              : run.table.look === 3
+                ? t.moon(c, this.time)
+                : t.torte(c, this.time)
+          );
+          break;
+        case 'apple': {
+          // Comes rolling, and is where the rules have it when they meet.
+          const ahead = i.z - run.dist;
+          put(x, i.z + ahead * 0.75, 0, () =>
+            t.apple(c, (ahead * 1.75) / 0.82, i.look)
+          );
+          break;
+        }
+        case 'pot': {
+          // Hops out of the way of a giant that rolls past.
+          const close = Math.max(0, 1 - Math.abs(i.z - run.dist - 1) / 6);
+          const miss = run.giant && Math.abs(x - run.x) > 1.1 ? close : 0;
+          const side = Math.sign(x - run.x) || 1;
+          // Not too small to be seen from far away.
+          const arrow =
+            i === aim ? Math.max(1, (i.z - run.dist + this.back) / 18) : 0;
+          put(
+            x + side * miss * 1.7,
+            i.z,
+            Math.sin(miss * Math.PI) * 0.8,
+            () => {
+              t.pot(c, this.time, close > 0.2 ? 'staunt' : 'froh');
+              t.beam(c, this.time, arrow);
+            }
+          );
+          break;
+        }
+        case 'lake':
+        case 'keks':
+        case 'bar':
+          break;
+        case 'puff':
+        case 'gummy': {
+          const up = this.risen(run, i.z);
+          put(x, i.z, 0, () => {
+            c.scale(up, up);
+            if (i.kind === 'puff') t.puff(c, Math.floor(i.z));
+            else t.gummy(c, this.time, Math.floor(i.z));
+          });
+          break;
+        }
+        case 'heart':
+          put(x, i.z, 0.25 + Math.sin(this.time * 4) * 0.12, () => t.heart(c));
           break;
         case 'pea': {
           const pull =
             run.magnet > 0
               ? Math.max(0, 1 - Math.max(0, i.z - run.dist) / 5)
               : 0;
-          put(x + (run.x - x) * pull, i.z, i.y + (run.y - i.y) * pull, () =>
-            t.pea(c, this.time, i.look)
-          );
+          const up = i.y ? 1 : this.risen(run, i.z);
+          put(x + (run.x - x) * pull, i.z, i.y + (run.y - i.y) * pull, () => {
+            c.scale(up, up);
+            t.pea(c, this.time, i.look);
+          });
           break;
         }
         default:
@@ -744,12 +1042,8 @@ export class View {
     }
 
     const gate = run.gate;
-    // Someone who has chosen a lane, or waits, sees arrows: full speed ahead.
-    const ready =
-      gate &&
-      !gate.boost &&
-      (gate.decided > gate.since || run.time - gate.since > 3.5);
-    if (ready && run.clearAhead())
+    // Someone who has chosen a lane sees arrows: full speed ahead.
+    if (gate && !gate.boost && run.chosen && run.clearAhead())
       for (let k = 0; k < 3; k++) {
         const on = Math.sin(this.time * 9 - k * 1.1);
         put(run.lane * LANE, run.dist + 2.4 + k * 1.3, 0.02, () => {
@@ -825,13 +1119,7 @@ export class View {
         );
       });
 
-    this.flying = this.flying.filter(f => f.y > -6);
-    for (const f of this.flying) {
-      f.x += f.vx;
-      f.y += f.vy;
-      f.ahead += f.vz;
-      f.vy -= 0.014;
-      f.turn += 0.16 * Math.sign(f.vx);
+    for (const f of this.flying)
       put(f.x, run.dist + f.ahead, f.y, () => {
         c.rotate(f.turn);
         c.scale(f.size, f.size);
@@ -842,11 +1130,12 @@ export class View {
         } else if (f.item.kind === 'low') t.cucumber(c, Math.floor(f.item.z));
         else if (f.item.kind === 'high') t.spoon(c, f.item.lane);
         else if (f.item.kind === 'jelly') t.jelly(c, this.time, f.item.look);
+        else if (f.item.kind === 'apple') t.apple(c, 0, f.item.look);
+        else if (f.item.kind === 'pot') t.pot(c, this.time, 'taumelt');
         else if (f.item.look % 3 === 0) t.mill(c);
         else if (f.item.look % 3 === 1) t.jam(c, f.item.look >> 1);
         else t.cup(c, f.item.look);
       });
-    }
 
     put(run.x, run.dist, 0, () => this.player(c, run));
     list.sort((a, b) => b.z - a.z);
@@ -883,12 +1172,25 @@ export class View {
     )
       c.globalAlpha = 0.45;
     c.translate(0, -run.y);
+    // A ring of light, each time it grows.
+    if (this.cheer > 0 && run.size > 0 && !this.calm) {
+      c.strokeStyle = `rgba(255, 225, 120, ${this.cheer})`;
+      c.lineWidth = 0.05 + this.cheer * 0.22;
+      circle(c, 0, -this.r, this.r * (1.05 + (1 - this.cheer) * 1.5));
+      c.stroke();
+    }
+    // Up to its waist in cocoa.
+    if (run.wet) {
+      c.beginPath();
+      c.rect(-4, -6, 8, 6);
+      c.clip();
+      c.translate(0, this.r * 0.55);
+    }
     const flat = run.flat > 0 && up < 0.3 ? 1 : this.squeeze * 0.45;
     const near = run.items.some(
       i =>
-        i.kind !== 'pea' &&
+        hurts(i) &&
         i.kind !== 'cake' &&
-        i.kind !== 'jelly' &&
         i.lane === run.lane &&
         !i.gone &&
         i.z > run.dist &&
@@ -910,10 +1212,28 @@ export class View {
       flat,
       lean: (run.lane * LANE - run.x) * 0.9
     });
+    if (this.coat > 0) {
+      // Cocoa runs down from the top.
+      c.save();
+      circle(c, 0, -this.r, this.r);
+      c.clip();
+      c.globalAlpha *= Math.min(1, this.coat * 1.6) * 0.9;
+      c.fillStyle = '#7f4d2d';
+      const drop = this.r * (1 - this.coat) * 0.8;
+      for (let k = 0; k < 7; k++) {
+        const w = this.r / 3;
+        const len = this.r * (0.42 + hash(k + 4) * 0.36);
+        box(c, (k - 3.5) * w, -this.r * 2 - 1 + drop, w * 1.05, len + 1, w / 2);
+        c.fill();
+      }
+      c.restore();
+    }
     if (run.shield) {
       c.save();
-      c.translate(0, -1.32 * this.r);
-      c.scale(1.6 * this.r, 1.46 * this.r);
+      c.translate(0, -2.2 * this.r + 0.88 * Math.min(this.r, 1.1));
+      // Too small for a giant, but it holds on.
+      const fit = Math.min(this.r, 1.1);
+      c.scale(1.6 * fit, 1.46 * fit);
       t.lid(c);
       c.restore();
     }
@@ -924,31 +1244,10 @@ export class View {
       t.magnet(c);
       c.restore();
     }
-    // Fresh from the pot.
-    if (!this.calm && Math.random() < 0.12) {
-      const [px, py, s] = this.at(run.x, this.back, run.x * 0.55);
-      this.bits.push({
-        x: px + (Math.random() - 0.5) * s * 1.1 * this.r,
-        y: py - (run.y + 1.8 * this.r) * s,
-        vx: 0,
-        vy: -s * 0.012,
-        size: s * 0.13,
-        color: '#ffffff',
-        life: 1,
-        turn: 0,
-        steam: true
-      });
-    }
   }
 
   private particles(c: Ctx): void {
-    this.bits = this.bits.filter(b => b.life > 0);
     for (const b of this.bits) {
-      b.x += b.vx;
-      b.y += b.vy;
-      b.life -= b.steam ? 0.022 : 0.018;
-      if (!b.steam) b.vy += this.f * 0.0014;
-      b.turn += 0.15;
       c.save();
       c.translate(b.x, b.y);
       c.fillStyle = b.color;
@@ -963,7 +1262,6 @@ export class View {
       c.fill();
       c.restore();
     }
-    if (this.bits.length > 240) this.bits.splice(0, this.bits.length - 240);
   }
 }
 
