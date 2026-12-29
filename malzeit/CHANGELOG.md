@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   home; the cat lights up the blanket with its eyes, and whoever walks in the
   light is hunted, unless a cup is near. High piles dress the cat up, every
   blanket has its own trick, and in the end the ants carry the sleeping cat away.
+  The third star is for never being caught.
 - **Eieruhr**, 100 seconds of typing in which every result hatches a chick, twelve
   animals to collect, and seals for whole tables.
 - Music with a band: bass, drums and plucked chords in five styles.
