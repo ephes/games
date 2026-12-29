@@ -71,7 +71,6 @@ export class Renderer {
   fx: FxOptions = { shake: true, flashes: true };
   /** 0 to 1: closes the view to a circle around the player. */
   iris = 0;
-  hud = true;
   seed = 1;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -205,6 +204,7 @@ export class Renderer {
     this.moveCamera();
     if (events.some(e => e.type === 'respawn')) this.snapCamera();
     this.pose.update(w);
+    this.background.update(!this.fx.flashes);
     this.shake *= 0.88;
     if (this.flash > 0) this.flash--;
     if (w.won && w.level.theme === 'lantern')
@@ -535,6 +535,7 @@ export class Renderer {
       lerp(this.oldY, this.camY, alpha) + Math.cos(t * 2.9) * quake * 0.4;
     const ox = Math.round(cx * s) / s;
     const oy = Math.round(cy * s) / s;
+    const calm = !this.fx.flashes;
     const back: [Entity, number, number][] = [];
     for (const e of w.entities) {
       const o = this.before.get(e);
@@ -546,16 +547,7 @@ export class Renderer {
 
     g.setTransform(s, 0, 0, s, 0, 0);
     g.globalAlpha = 1;
-    this.background.draw(
-      g,
-      ox,
-      oy,
-      vw,
-      vh,
-      w.level.h * TILE,
-      t,
-      !this.fx.flashes
-    );
+    this.background.draw(g, ox, oy, vw, vh, w.level.h * TILE, t);
     if (this.dawn > 0) this.drawDawn(g, vw, vh);
 
     g.setTransform(s, 0, 0, s, -ox * s, -oy * s);
@@ -565,20 +557,21 @@ export class Renderer {
       e.y < oy + vh + 340 &&
       e.y + e.h > oy - 60;
     for (const e of w.entities)
-      if (!e.gone && BEHIND.has(e.type) && near(e)) drawEntity(g, e, w);
+      if (!e.gone && BEHIND.has(e.type) && near(e)) drawEntity(g, e, w, calm);
     if (w.boss?.active) drawArenaGate(g, w.boss, w);
     this.drawInk(g, ox, oy, vw, vh, t);
     this.terrain.draw(g, ox, oy, vw, vh, s);
     this.drawLightTiles(g, ox, oy, vw, vh, t);
     for (const e of w.entities)
-      if (!e.gone && !BEHIND.has(e.type) && near(e)) drawEntity(g, e, w);
+      if (!e.gone && !BEHIND.has(e.type) && near(e)) drawEntity(g, e, w, calm);
     const p = w.player;
     const jump =
       Math.abs(p.x - this.oldPlayer[0]) + Math.abs(p.y - this.oldPlayer[1]) >
       40;
     const px = jump ? p.x : lerp(this.oldPlayer[0], p.x, alpha);
     const py = jump ? p.y : lerp(this.oldPlayer[1], p.y, alpha);
-    drawPlayer(g, w, this.pose, px, py);
+    drawPlayer(g, w, this.pose, px, py, calm);
+    g.globalAlpha = 1;
     this.particles.draw(g, false);
 
     const f = w.flame;

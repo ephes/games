@@ -1,10 +1,13 @@
-import { expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dragKeys } from '../src/core/input.ts';
 import {
+  follow,
+  load,
   mergeProgress,
   parseSave,
   record,
-  type SaveData
+  type SaveData,
+  store
 } from '../src/core/save.ts';
 import { clock } from '../src/ui/screens.ts';
 import { KEY } from '../src/sim/types.ts';
@@ -73,6 +76,50 @@ it('keeps what another tab has saved', () => {
     fireflies: 3
   });
   expect(mine.stages['Woods']?.best).toBe(700);
+});
+
+describe('with several tabs open', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const browser = (): ((raw: string | null) => void) => {
+    let raw: string | null = null;
+    let heard: (e: object) => void = () => {};
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    vi.stubGlobal('localStorage', {
+      getItem: () => raw,
+      setItem: (_: string, v: string) => (raw = v)
+    });
+    vi.stubGlobal('addEventListener', (_: string, f: typeof heard) => {
+      heard = f;
+    });
+    return v => heard({ key: 'lampenfieber', newValue: v });
+  };
+
+  it('storing adds to what is there, erasing removes it', () => {
+    browser();
+    const a = load();
+    const b = load();
+    record(a, 'Dusk', { ticks: 900, sparks: 2, fireflies: 1 });
+    store(a);
+    record(b, 'Woods', { ticks: 700, sparks: 1, fireflies: 0 });
+    store(b);
+    expect(Object.keys(load().stages).sort()).toEqual(['Dusk', 'Woods']);
+    b.stages = {};
+    store(b, true);
+    expect(load().stages).toEqual({});
+  });
+
+  it('an open tab follows, so erased progress does not return', () => {
+    const tell = browser();
+    const d = load();
+    record(d, 'Dusk', { ticks: 900, sparks: 2, fireflies: 1 });
+    let told = 0;
+    follow(d, () => told++);
+    tell(JSON.stringify({ stages: {}, settings: { music: 2 } }));
+    expect(told).toBe(1);
+    store(d);
+    expect(load().stages).toEqual({});
+    expect(load().settings.music).toBe(2);
+  });
 });
 
 it('never shows sixty seconds', () => {

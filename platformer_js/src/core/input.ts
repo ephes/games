@@ -47,7 +47,8 @@ export class Input {
   enabled = false;
   /** A flame is out, so the next press should act without waiting. */
   flameOut = false;
-  private held = 0;
+  /** Keys that are down right now, by code: two may mean the same. */
+  private codes = new Set<string>();
   /** Presses shorter than a tick still count once. */
   private tapped = 0;
   private stick = 0;
@@ -57,6 +58,8 @@ export class Input {
   private padPause = false;
   /** Pad actions held since a menu closed do nothing until released. */
   private padMuted = 0;
+  /** The same for the keyboard. */
+  private keysMuted = 0;
   private root: HTMLElement;
 
   constructor(root: HTMLElement) {
@@ -67,32 +70,40 @@ export class Input {
         if (!e.repeat) this.onPause();
         return;
       }
-      if (!this.enabled) return;
       const k = KEYS[e.code];
       if (!k) return;
-      e.preventDefault();
+      if (this.enabled) e.preventDefault();
       if (e.repeat) return;
-      this.held |= k;
-      this.tapped |= k;
+      this.codes.add(e.code);
+      if (this.enabled) this.tapped |= k;
     });
     addEventListener('keyup', e => {
-      const k = KEYS[e.code];
-      if (k) this.held &= ~k;
+      // While Cmd is down, macOS does not report other keys being released.
+      if (e.key === 'Meta') this.codes.clear();
+      this.codes.delete(e.code);
     });
-    addEventListener('blur', () => this.reset());
+    addEventListener('blur', () => {
+      this.codes.clear();
+      this.reset();
+    });
     this.touch();
   }
 
+  /** A held direction goes on after a menu, a held button does not. */
   reset(): void {
-    this.held = this.tapped = this.stick = this.buttons = this.aim = 0;
-    this.padMuted = KEY.jump | KEY.flame;
+    this.tapped = this.stick = this.buttons = this.aim = 0;
+    this.padMuted = this.keysMuted = KEY.jump | KEY.flame;
     this.padPause = true;
     for (const e of this.root.querySelectorAll('.down'))
       e.classList.remove('down');
   }
 
   read(): number {
-    let k = this.held | this.tapped | this.stick | this.buttons;
+    let k = 0;
+    for (const c of this.codes) k |= KEYS[c]!;
+    this.keysMuted &= k;
+    k &= ~this.keysMuted;
+    k |= this.tapped | this.stick | this.buttons;
     this.tapped = 0;
     if (this.aim) {
       k = (k & ~DIRS) | this.aim;

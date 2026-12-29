@@ -12,7 +12,9 @@ const THINGS: Record<string, [EntityType, number, number]> = {
   E: ['Snuffler', 14, 14],
   m: ['Moth', 12, 10],
   S: ['Shade', 16, 18],
-  M: ['Mover', 48, 8]
+  M: ['Mover', 48, 8],
+  D: ['Dripper', 16, 8],
+  x: ['Wax', 10, 10]
 };
 
 /** Small test stages: one character per tile, things stand on its floor. */
