@@ -114,16 +114,12 @@ export function choices(t: Task, n: number, rnd: Rnd = Math.random): number[] {
     (t.a + 1) * t.b,
     (t.a - 1) * t.b
   ];
-  const far = [
-    t.result + 10,
-    t.result - 10,
-    t.result + 1,
-    t.result - 1,
-    t.result + 2,
-    t.result - 2
-  ];
-  if (t.result > 12 && t.result < 100)
-    far.push((t.result % 10) * 10 + Math.floor(t.result / 10));
+  const far = [t.result + 1, t.result - 1, t.result + 2, t.result - 2];
+  // A slip in the tens or swapped digits, unless that is absurdly far off.
+  if (t.result >= 20) far.push(t.result + 10, t.result - 10);
+  const swapped = (t.result % 10) * 10 + Math.floor(t.result / 10);
+  if (t.result < 100 && Math.abs(swapped - t.result) <= t.result / 2)
+    far.push(swapped);
   const ok = (v: number): boolean => v > 0 && v !== t.result;
   const wrong = new Set<number>();
   // One less obvious mistake at most, so that the choice stays fair.
