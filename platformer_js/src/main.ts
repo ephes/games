@@ -71,7 +71,13 @@ class Game {
       }
     });
     this.applySettings();
-    follow(this.save, () => this.applySettings());
+    follow(this.save, () => {
+      this.applySettings();
+      // Progress was erased: a stage that is locked now cannot be won.
+      const on = this.mode === 'play' || this.mode === 'pause';
+      if (on && !this.screens.unlocked(this.index)) this.title();
+      else this.screens.refresh?.();
+    });
     this.input.onPause = () => this.escape();
     this.input.onTouch = () => {
       if ($('game').classList.contains('touch')) return;
