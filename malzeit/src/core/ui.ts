@@ -79,6 +79,22 @@ export function loop(step: () => void, draw: () => void): () => void {
   return () => cancelAnimationFrame(id);
 }
 
+/**
+ * Calls `gone` when the page is hidden or loses the focus, so that no danger
+ * goes on while the child is elsewhere. Returns a stop function.
+ */
+export function away(gone: () => void): () => void {
+  const hidden = (): void => {
+    if (document.hidden) gone();
+  };
+  document.addEventListener('visibilitychange', hidden);
+  addEventListener('blur', gone);
+  return () => {
+    document.removeEventListener('visibilitychange', hidden);
+    removeEventListener('blur', gone);
+  };
+}
+
 export type Move = 'left' | 'right' | 'up' | 'down';
 const KEYS: Record<string, Move> = {
   ArrowLeft: 'left',
@@ -94,10 +110,37 @@ const KEYS: Record<string, Move> = {
 export const moveOf = (e: KeyboardEvent): Move | undefined => KEYS[e.code];
 
 /**
- * Swipes and taps. A swipe counts as soon as it is long enough, not only when
- * the finger is lifted, and one touch can hold several swipes. Returns a stop
- * function; `area` may outlive the game.
+ * Reads swipes from the path of one finger that went down at `x`, `y`. A swipe
+ * counts as soon as it is long enough. One touch can hold several, but only
+ * after a turn: however far a finger slides, it is one move in that direction.
  */
+export function stroke(
+  x: number,
+  y: number
+): (x: number, y: number) => Move | undefined {
+  let last: Move | undefined;
+  return (toX, toY) => {
+    const dx = toX - x;
+    const dy = toY - y;
+    const far = Math.max(Math.abs(dx), Math.abs(dy));
+    const side = Math.abs(dx) > Math.abs(dy);
+    const move: Move = side
+      ? dx > 0
+        ? 'right'
+        : 'left'
+      : dy > 0
+        ? 'down'
+        : 'up';
+    // Going on in the same direction only moves the point to turn from.
+    if (move !== last && far < 28) return undefined;
+    x = toX;
+    y = toY;
+    if (move === last) return undefined;
+    return (last = move);
+  };
+}
+
+/** Swipes and taps on `area`, which may outlive the game. Returns a stop function. */
 export function swipes(
   area: HTMLElement,
   move: (m: Move) => void,
@@ -106,8 +149,7 @@ export function swipes(
   const off = new AbortController();
   const { signal } = off;
   let id = -1;
-  let x = 0;
-  let y = 0;
+  let path = stroke(0, 0);
   let swiped = false;
   area.addEventListener(
     'pointerdown',
@@ -115,8 +157,7 @@ export function swipes(
       if (id >= 0 || (e.target as Element).closest('button')) return;
       id = e.pointerId;
       area.setPointerCapture(id);
-      x = e.clientX;
-      y = e.clientY;
+      path = stroke(e.clientX, e.clientY);
       swiped = false;
     },
     { signal }
@@ -125,14 +166,10 @@ export function swipes(
     'pointermove',
     e => {
       if (e.pointerId !== id) return;
-      const dx = e.clientX - x;
-      const dy = e.clientY - y;
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < 28) return;
-      if (Math.abs(dx) > Math.abs(dy)) move(dx > 0 ? 'right' : 'left');
-      else move(dy > 0 ? 'down' : 'up');
-      x = e.clientX;
-      y = e.clientY;
+      const m = path(e.clientX, e.clientY);
+      if (!m) return;
       swiped = true;
+      move(m);
     },
     { signal }
   );
@@ -143,7 +180,10 @@ export function swipes(
       id = -1;
       if (!swiped) {
         const box = area.getBoundingClientRect();
-        tap((x - box.left) / box.width, (y - box.top) / box.height);
+        tap(
+          (e.clientX - box.left) / box.width,
+          (e.clientY - box.top) / box.height
+        );
       }
     },
     { signal }
