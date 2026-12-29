@@ -63,6 +63,8 @@ export class Screens {
   private act: Actions;
   /** What Escape does on the current screen. */
   onBack: (() => void) | null = null;
+  /** Builds the current screen again if it shows progress. */
+  refresh: (() => void) | null = null;
 
   constructor(
     root: HTMLElement,
@@ -120,6 +122,7 @@ export class Screens {
     this.root.replaceChildren();
     this.root.className = '';
     this.onBack = null;
+    this.refresh = null;
   }
 
   private show(
@@ -132,6 +135,7 @@ export class Screens {
     this.root.replaceChildren(el('div', wide ? 'wide' : '', ...children));
     this.root.scrollTop = 0;
     this.onBack = back;
+    this.refresh = null;
     this.root
       .querySelector<HTMLElement>('.main')
       ?.focus({ preventScroll: true });
@@ -152,8 +156,13 @@ export class Screens {
     return b;
   }
 
-  private unlocked(i: number): boolean {
+  unlocked(i: number): boolean {
     return i === 0 || !!this.save.stages[this.stages[i - 1]!.id]?.done;
+  }
+  /** Progress may have been erased since the button was made. */
+  private go(i: number): void {
+    if (this.unlocked(i)) this.act.start(i);
+    else this.act.map();
   }
   private nextStage(): number {
     const i = this.stages.findIndex(s => !this.save.stages[s.id]?.done);
@@ -180,6 +189,7 @@ export class Screens {
       ),
       ...this.tips()
     );
+    this.refresh = () => this.title();
   }
 
   private tips(): Node[] {
@@ -213,7 +223,7 @@ export class Screens {
       b.onclick = () => {
         this.audio.unlock();
         this.audio.click();
-        this.act.start(i);
+        this.go(i);
       };
       list.append(b);
     });
@@ -228,6 +238,7 @@ export class Screens {
         this.button('back', () => this.act.title())
       )
     );
+    this.refresh = () => this.map();
   }
 
   pause(index: number): void {
@@ -239,7 +250,7 @@ export class Screens {
         'div',
         'menu',
         this.button('goOn', () => this.act.resume(), true),
-        this.button('retry', () => this.act.start(index)),
+        this.button('retry', () => this.go(index)),
         this.button('settings', () => this.settings(() => this.pause(index))),
         this.button('quit', () => this.act.map())
       )
@@ -277,8 +288,8 @@ export class Screens {
         'menu',
         last
           ? this.button('stages', () => this.act.map(), true)
-          : this.button('next', () => this.act.start(index + 1), true),
-        this.button('again', () => this.act.start(index)),
+          : this.button('next', () => this.go(index + 1), true),
+        this.button('again', () => this.go(index)),
         ...(last ? [] : [this.button('stages', () => this.act.map())])
       )
     );

@@ -157,6 +157,40 @@ async function controls(): Promise<void> {
   console.log('Controls: done');
 }
 
+/** Another tab erases the progress while the map or a stage is open. */
+async function erased(): Promise<void> {
+  const page = await open('Erased');
+  const save = (stages: object) =>
+    page.evaluate(stages => {
+      const newValue = JSON.stringify({ version: 1, stages });
+      localStorage.setItem('lampenfieber', newValue);
+      dispatchEvent(
+        new StorageEvent('storage', { key: 'lampenfieber', newValue })
+      );
+    }, stages);
+  const first = (await page.evaluate(
+    `import('/src/levels/index.ts').then(m => m.STAGES[0].id)`
+  )) as string;
+  const won = { [first]: { done: true, best: 900, sparks: 0, fireflies: 0 } };
+  const second = page.locator('.map button').nth(1);
+  await save(won);
+  await page.locator('.menu button').nth(1).click();
+  if (await second.isDisabled())
+    problems.push('Erased: the second stage is locked too early');
+  await save({});
+  if (!(await second.isDisabled()))
+    problems.push('Erased: the map still offers the second stage');
+  await save(won);
+  await second.click();
+  await page.evaluate('pump(5)');
+  await save({});
+  const mode = await page.evaluate('game.debug.mode');
+  if (mode !== 'title')
+    problems.push(`Erased: a locked stage goes on: ${mode}`);
+  await page.close();
+  console.log('Erased: done');
+}
+
 /** Lightning must not depend on the refresh rate and stops in a pause. */
 async function lightning(): Promise<void> {
   const page = await open('Lightning');
@@ -197,6 +231,7 @@ try {
   await Promise.all([
     controls(),
     lightning(),
+    erased(),
     ...ids.map(async (id, i) => {
       const page = await open(id);
       const result = await page.evaluate(`(async () => {

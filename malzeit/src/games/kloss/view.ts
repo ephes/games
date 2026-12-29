@@ -143,6 +143,10 @@ interface Flying {
   size: number;
 }
 
+/** Around a plate this much more counts as touched: fingers are thick. */
+const REACH = 1.6;
+/** Radius of a plate as it is drawn. */
+const PLATE = 0.93;
 /** The place to touch for a jump, in parts of the picture. */
 const jumps = (x: number, y: number): boolean =>
   x > 0.36 && x < 0.64 && y > 0.45;
@@ -354,14 +358,18 @@ export class View {
   }
   /** Number of the plate at this place of the picture, or -1. */
   plateAt(x: number, y: number): number {
-    // The middle of the picture is for jumping, also when a plate gets there.
-    if (jumps(x / this.w, y / this.h) || this.touched(x, y)) return -1;
+    if (this.touched(x, y)) return -1;
     // Fingers often land a little below what they mean.
     const far = this.plates.map(
       p => Math.hypot(p.x - x, (p.y - y) / (y > p.y ? 1.7 : 1)) / p.r
     );
     const best = far.indexOf(Math.min(...far));
-    return best >= 0 && far[best]! < 1 ? best : -1;
+    if (best < 0 || far[best]! >= 1) return -1;
+    // The middle of the picture is for jumping, also when a plate gets there.
+    // Only a touch right on the plate means its number.
+    const p = this.plates[best]!;
+    const on = Math.hypot(p.x - x, p.y - y) * REACH < p.r * PLATE;
+    return on || !jumps(x / this.w, y / this.h) ? best : -1;
   }
   bounce(): void {
     this.sprung = 0;
@@ -1121,8 +1129,7 @@ export class View {
             far - run.dist + this.back,
             camX
           );
-          // Fingers are thick: more than the plate counts.
-          return { x, y: y - s * grow, r: s * grow * 1.6 };
+          return { x, y: y - s * grow, r: s * grow * REACH };
         })
       : [];
     if (gate)

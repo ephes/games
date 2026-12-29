@@ -21,8 +21,10 @@ const browser = await chromium.launch();
 const problems: string[] = [];
 
 const SCREENS: Record<string, BrowserContextOptions> = {
+  small: { viewport: { width: 320, height: 568 }, hasTouch: true },
   phone: { viewport: { width: 360, height: 640 }, hasTouch: true },
-  sideways: { viewport: { width: 740, height: 360 }, hasTouch: true },
+  sideways: { viewport: { width: 667, height: 360 }, hasTouch: true },
+  smallSideways: { viewport: { width: 568, height: 320 }, hasTouch: true },
   computer: { viewport: { width: 1280, height: 800 } }
 };
 
@@ -141,7 +143,18 @@ try {
       problems.push(`tour: ${(e as Error).message}`);
     }
   };
-  await Promise.all([...checks, tour()]);
+  // A bad connection: the font never comes, but the games do.
+  const noFont = async (): Promise<void> => {
+    const page = await browser.newPage(SCREENS.phone);
+    await page.route('**/*.woff2', () => {});
+    try {
+      await page.goto(url, { waitUntil: 'commit' });
+      await page.locator('.card').first().waitFor({ timeout: 15000 });
+    } catch {
+      problems.push('without the font nothing is shown');
+    }
+  };
+  await Promise.all([...checks, tour(), noFont()]);
 } finally {
   await browser.close();
   await server.close();

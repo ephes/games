@@ -240,9 +240,12 @@ export function overview(
   repaint();
   const seen = new ResizeObserver(repaint);
   seen.observe(root);
+  // The font may come late.
+  document.fonts.addEventListener('loadingdone', repaint);
   addEventListener('storage', refresh);
   return () => {
     seen.disconnect();
+    document.fonts.removeEventListener('loadingdone', repaint);
     removeEventListener('storage', refresh);
   };
 }

@@ -67,6 +67,15 @@ describe('which tasks are asked', () => {
     }
   });
 
+  it('forgets a missed task when its table is not chosen any more', () => {
+    const p: Practice = { rows: [12], upTo: 12 };
+    const t = make(p);
+    const first = t.next();
+    t.answer(first, first.result + 1);
+    Object.assign(p, { rows: [2], upTo: 10 });
+    for (let i = 0; i < 8; i++) expect(t.next().b).toBe(2);
+  });
+
   it('asks wobbly tasks more often than known ones', () => {
     const facts: Facts = {};
     for (const k of pool({ rows: [6], upTo: 10 }))

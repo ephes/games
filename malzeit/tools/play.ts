@@ -22,3 +22,23 @@ export const saved = (page: Page, id: string): Promise<unknown> =>
     id => JSON.parse(localStorage.getItem('malzeit') ?? '{}').games?.[id],
     id
   );
+
+/**
+ * Changes what a game has stored, as another tab would. `heard` is whether this
+ * page is told, which may take a moment in a browser.
+ */
+export const elsewhere = (
+  page: Page,
+  id: string,
+  progress: object,
+  heard = true
+): Promise<void> =>
+  page.evaluate(
+    ([id, progress, heard]) => {
+      const all = JSON.parse(localStorage.getItem('malzeit') ?? '{}');
+      all.games = { ...all.games, [id]: { ...all.games?.[id], ...progress } };
+      localStorage.setItem('malzeit', JSON.stringify(all));
+      if (heard) dispatchEvent(new StorageEvent('storage'));
+    },
+    [id, progress, heard] as const
+  );

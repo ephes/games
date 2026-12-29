@@ -37,6 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Follow progress erased in another tab: the stage map is drawn again, and a
+  stage that is locked now goes back to the title. Before, winning it left a gap
+  in the map.
 - Refuse LDtk files with an unterminated string full of escaped quotes at once.
   The JSON token pass rescanned the rest of the file from every quote and froze
   the page: seconds for 200 KB, effectively forever near the 16 MiB limit.

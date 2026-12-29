@@ -71,17 +71,20 @@
 }
 .skins {
   display: flex;
+  width: 100%;
   align-items: center;
   justify-content: center;
   gap: 6px;
 }
 .skins .round {
+  flex: none;
   background: #fbeed6;
 }
 .skinbox {
   display: grid;
+  flex: 0 1 230px;
   justify-items: center;
-  width: 230px;
+  min-width: 0;
 }
 .skin {
   width: 150px;
@@ -148,6 +151,12 @@
   }
   .kloss .hudrow .peas::before {
     margin-right: 4px;
+  }
+}
+/* The narrowest phones: the pause button has to stay in the picture. */
+@media (max-width: 343px) {
+  .kloss .heart {
+    zoom: 0.64;
   }
 }
 /* Three digits next to the dumplings that are still to grow. */

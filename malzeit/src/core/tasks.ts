@@ -162,6 +162,8 @@ export class Trainer {
   next(): Task {
     const p = this.practice();
     const keys = pool(p);
+    // The tables may have been changed since the mistake.
+    this.again = this.again.filter(r => keys.includes(r.key));
     for (const r of this.again) r.in--;
     const due = this.again.findIndex(r => r.in <= 0);
     let key: string;

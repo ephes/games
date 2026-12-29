@@ -43,14 +43,29 @@ export async function play(p: Page): Promise<string> {
     return ask.scrollWidth > ask.clientWidth;
   });
   if (tight) return 'the solution does not fit';
-  // Until the bell, then the party.
+  // Until the bell, then the party. The record counts before it is over.
   await p.evaluate(`pump(60 * 104)`);
   await p.locator('.quizcard').waitFor({ state: 'hidden' });
+  const early = (await saved(p, 'eieruhr')) as { best?: number };
+  if (early.best !== 5) return 'the record waits for the end of the party';
   await p.evaluate(`pump(60 * 5)`);
   await p.locator('.hatched').waitFor();
   const s = (await saved(p, 'eieruhr')) as
     { best?: number; chicks?: number } | undefined;
-  return s?.best === 5 && s.chicks === 5
-    ? ''
-    : `counted ${s?.best} and ${s?.chicks} chicks instead of 5`;
+  if (s?.best !== 5 || s.chicks !== 5)
+    return `counted ${s?.best} and ${s?.chicks} chicks instead of 5`;
+  // A whole table without a mistake, left while everybody dances.
+  await p.keyboard.press('Escape');
+  await p.locator('.table').first().click();
+  for (let i = 0; i < 10; i++) {
+    const n = await p.evaluate<number>(`eieruhr.quiz().task.result`);
+    for (const k of String(n)) await p.keyboard.press(k);
+  }
+  await p.evaluate(`pump(10)`);
+  await p.evaluate(`location.hash = ''`);
+  await p.locator('#app.overview').waitFor();
+  const { seals } = (await saved(p, 'eieruhr')) as {
+    seals?: Record<string, number>;
+  };
+  return seals?.[1] === 3 ? '' : 'the seal is lost without the dance';
 }

@@ -28,17 +28,33 @@ pub struct Save {
     /// Deaths since the last time this was stored.
     #[serde(skip)]
     fresh_deaths: u32,
+    /// Settings as this window has read or stored them last.
+    #[serde(skip)]
+    known: Settings,
+}
+
+#[derive(Clone, Copy, Default, Debug)]
+struct Settings {
+    german: bool,
+    music: u8,
+    sound: u8,
 }
 
 impl Default for Save {
     fn default() -> Self {
-        Self {
-            levels: BTreeMap::new(),
+        let known = Settings {
             german: speaks_german(),
             music: 6,
             sound: 8,
+        };
+        Self {
+            levels: BTreeMap::new(),
+            german: known.german,
+            music: known.music,
+            sound: known.sound,
             deaths: 0,
             fresh_deaths: 0,
+            known,
         }
     }
 }
@@ -50,13 +66,24 @@ impl Save {
 
     fn stored() -> Option<Self> {
         let text = read()?;
-        match serde_json::from_str(&text) {
-            Ok(save) => Some(save),
+        match serde_json::from_str::<Self>(&text) {
+            Ok(mut save) => {
+                save.known = save.settings();
+                Some(save)
+            }
             Err(error) => {
                 warn!("Saved progress could not be read, putting it aside: {error}");
                 keep_aside();
                 None
             }
+        }
+    }
+
+    fn settings(&self) -> Settings {
+        Settings {
+            german: self.german,
+            music: self.music,
+            sound: self.sound,
         }
     }
 
@@ -75,31 +102,37 @@ impl Save {
         self.deaths = stored.deaths + self.fresh_deaths;
     }
 
-    /// Stores progress. Settings stay as they were stored last, maybe by
-    /// another window.
+    /// The settings to store: what was changed here, and the rest as it was
+    /// stored last, maybe by another window.
+    fn newest(&self, stored: Settings) -> Settings {
+        fn pick<T: PartialEq>(mine: T, known: T, stored: T) -> T {
+            if mine == known { stored } else { mine }
+        }
+        Settings {
+            german: pick(self.german, self.known.german, stored.german),
+            music: pick(self.music, self.known.music, stored.music),
+            sound: pick(self.sound, self.known.sound, stored.sound),
+        }
+    }
+
+    /// Stores progress and settings.
     pub fn store(&mut self) {
-        self.put(false);
-    }
-
-    pub fn store_settings(&mut self) {
-        self.put(true);
-    }
-
-    fn put(&mut self, settings: bool) {
-        let mut out = None;
+        // No other window may write between reading and writing.
+        let _lock = lock();
+        let mut settings = self.settings();
         if let Some(stored) = Self::stored() {
             self.merge(&stored);
-            if !settings {
-                out = Some(Self {
-                    german: stored.german,
-                    music: stored.music,
-                    sound: stored.sound,
-                    ..self.clone()
-                });
-            }
+            settings = self.newest(stored.settings());
         }
         self.fresh_deaths = 0;
-        match serde_json::to_string_pretty(out.as_ref().unwrap_or(self)) {
+        self.known = self.settings();
+        let out = Self {
+            german: settings.german,
+            music: settings.music,
+            sound: settings.sound,
+            ..self.clone()
+        };
+        match serde_json::to_string_pretty(&out) {
             Ok(text) => write(&text),
             Err(error) => warn!("Progress could not be saved: {error}"),
         }
@@ -131,6 +164,7 @@ impl Save {
 mod store {
     use bevy::log::warn;
     use std::{
+        fs::File,
         io::ErrorKind,
         path::{Path, PathBuf},
     };
@@ -163,6 +197,19 @@ mod store {
                 None
             }
         }
+    }
+
+    /// Waits until no other window is storing; until the file is dropped, none
+    /// can.
+    pub fn lock() -> Option<File> {
+        let path = path()?.with_extension("lock");
+        let lock = path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| File::create(&path))
+            .and_then(|file| file.lock().map(|()| file));
+        lock.inspect_err(|error| warn!("{} could not be locked: {error}", path.display()))
+            .ok()
     }
 
     pub fn write(text: &str) {
@@ -226,6 +273,11 @@ mod store {
         storage()?.get_item(KEY).ok()?
     }
 
+    /// Nothing else runs in the browser between reading and writing.
+    pub fn lock() -> Option<()> {
+        None
+    }
+
     pub fn write(text: &str) {
         if let Some(storage) = storage() {
             let _ = storage.set_item(KEY, text);
@@ -253,7 +305,7 @@ mod store {
     }
 }
 
-use store::{keep_aside, read, speaks_german, write};
+use store::{keep_aside, lock, read, speaks_german, write};
 
 #[cfg(test)]
 mod tests {
@@ -293,6 +345,68 @@ mod tests {
         assert_eq!(save.best("a").stars, 0b11);
         assert!(save.best("b").done);
         assert_eq!(save.deaths, 6);
+    }
+
+    #[test]
+    fn stores_only_the_settings_changed_here() {
+        let stored = Settings {
+            german: false,
+            music: 0,
+            sound: 8,
+        };
+        let mut save: Save =
+            serde_json::from_str(r#"{"german":false,"music":6,"sound":8}"#).unwrap();
+        save.known = save.settings();
+        save.sound = 3;
+        let now = save.newest(stored);
+        assert_eq!((now.music, now.sound), (0, 3));
+    }
+
+    const WINDOW: &str = "NEXNEX_TEST_WINDOW";
+
+    /// One of the windows of the next test, in a process of its own.
+    #[test]
+    #[ignore = "started by another test"]
+    fn one_of_many_windows() {
+        let Ok(name) = std::env::var(WINDOW) else {
+            return;
+        };
+        let mut save = Save::default();
+        for n in 0..25 {
+            let run = Best {
+                done: true,
+                ticks: 1,
+                ..default()
+            };
+            save.record(&format!("{name}-{n}"), run);
+            save.died();
+            save.store();
+            // Forgets it, so that only the file knows.
+            save = Save::default();
+        }
+    }
+
+    #[test]
+    fn windows_that_store_at_once_lose_nothing() {
+        let dir = std::env::temp_dir().join(format!("nexnex-windows-{}", std::process::id()));
+        let path = dir.join("save.json");
+        let windows: Vec<_> = (0..4)
+            .map(|n| {
+                std::process::Command::new(std::env::current_exe().unwrap())
+                    .args(["one_of_many_windows", "--ignored"])
+                    .env("NEXNEX_SAVE", &path)
+                    .env(WINDOW, n.to_string())
+                    .stdout(std::process::Stdio::null())
+                    .spawn()
+                    .unwrap()
+            })
+            .collect();
+        for mut window in windows {
+            assert!(window.wait().unwrap().success());
+        }
+        let save: Save = serde_json::from_str(&store::read_from(&path).unwrap()).unwrap();
+        assert_eq!((save.levels.len(), save.deaths), (100, 100));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

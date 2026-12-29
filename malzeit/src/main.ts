@@ -46,5 +46,8 @@ for (const e of ['pointerup', 'keydown'])
   document.addEventListener(e, audio.unlock, true);
 addEventListener('hashchange', show);
 addEventListener('storage', () => store.reload());
-// Pictures are painted with this font, so wait for it.
-void document.fonts.load('700 20px Fraunces').finally(show);
+// Pictures are painted with this font, so wait for it, but not for ever.
+void Promise.race([
+  document.fonts.load('700 20px Fraunces').catch(() => {}),
+  new Promise(done => setTimeout(done, 2500))
+]).then(show);

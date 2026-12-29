@@ -72,6 +72,9 @@ export function label(
   color: string,
   weight = 700
 ): void {
+  // WebKit may keep what it first draws of a text: nothing, if that was
+  // unseen. Then the text would stay away later on, too.
+  if (!c.globalAlpha) return;
   // Tiny font sizes are rounded by some browsers, so scale instead.
   c.save();
   c.translate(x, y);

@@ -2,7 +2,7 @@ import type { App, Game } from '../../core/app.ts';
 import type { Song } from '../../core/audio.ts';
 import { label } from '../../core/paint.ts';
 import { numpad } from '../../core/numpad.ts';
-import { choices, type Task } from '../../core/tasks.ts';
+import { choices, pool, type Task } from '../../core/tasks.ts';
 import { el, fit, loop, moveOf, offer } from '../../core/ui.ts';
 import { animal } from './animals.ts';
 import * as draw from './draw.ts';
@@ -99,6 +99,14 @@ function mount(root: HTMLElement, app: App): () => void {
     rest.splice(0, rest.length - 6);
     return pair;
   };
+
+  /** The next of them whose table is still chosen. */
+  function left(): Task | undefined {
+    const keys = pool(store.now);
+    let task = rest.shift();
+    while (task && !keys.includes(task.key)) task = rest.shift();
+    return task;
+  }
 
   /** Changes the garden as it is stored now, also by another tab. */
   function change<T>(edit: (x: g.Garden) => T): T {
@@ -400,7 +408,7 @@ function mount(root: HTMLElement, app: App): () => void {
   /** The clouds go to this bed. */
   function ask(at: number): void {
     const old = thirst;
-    const task = old?.task ?? rest.shift() ?? trainer.next();
+    const task = old?.task ?? left() ?? trainer.next();
     thirst = { at, task, since: performance.now(), missed: !!old?.missed };
     if (old) dress(old.at);
     dress(at);
@@ -584,6 +592,13 @@ function mount(root: HTMLElement, app: App): () => void {
   let onKey: ((e: KeyboardEvent) => boolean) | null = null;
   let closing: (() => void) | null = null;
   let lastFocus = -1;
+  /** What the open panel does when another tab has changed the garden. */
+  let outdated: (() => void) | null = null;
+  /** Its bed is not the one it was opened for any more. */
+  function changed(): void {
+    close();
+    say('In diesem Beet hat sich etwas getan.', 2600);
+  }
 
   /** Keys must not press what lies behind an open panel. */
   function reachable(yes: boolean): void {
@@ -594,6 +609,7 @@ function mount(root: HTMLElement, app: App): () => void {
     closing?.();
     closing = null;
     onKey = null;
+    outdated = null;
     const box = el('section', { class: 'panel', role: 'dialog' }, ...children);
     panel.replaceChildren(box);
     reachable(false);
@@ -603,6 +619,7 @@ function mount(root: HTMLElement, app: App): () => void {
     closing?.();
     closing = null;
     onKey = null;
+    outdated = null;
     panel.replaceChildren();
     reachable(true);
     // Only now the clouds can be answered again.
@@ -622,6 +639,9 @@ function mount(root: HTMLElement, app: App): () => void {
   function sow(i: number): void {
     lastFocus = i;
     const giant = g.giantReady(garden);
+    const check = (): void => {
+      if (garden.beds[i] || g.giantReady(garden) !== giant) changed();
+    };
     const list = garden.crops.map(id => {
       const c = g.cropOf(id);
       const more = g.missing(garden, id);
@@ -636,8 +656,8 @@ function mount(root: HTMLElement, app: App): () => void {
               howMany(id);
               return;
             }
-            sown(id, { a: 1, b: 1 });
-            say(`${c.giant} wächst! Gieß das Beet, bis es wackelt.`, 3200);
+            if (sown(id, { a: 1, b: 1 }))
+              say(`${c.giant} wächst! Gieß das Beet, bis es wackelt.`, 3200);
           }
         },
         fruitIcon(id, 54),
@@ -661,15 +681,18 @@ function mount(root: HTMLElement, app: App): () => void {
       el('div', { class: 'choices seeds' }, ...list),
       closeButton()
     );
+    outdated = check;
     list[0]!.focus({ preventScroll: true });
 
-    function sown(id: string, t: Pick<Task, 'a' | 'b'>): void {
+    function sown(id: string, t: Pick<Task, 'a' | 'b'>): boolean {
+      elsewhere();
+      if (!panel.childElementCount) return false;
       change(x => g.plant(x, i, id, t));
       swell.delete(i);
-      snails.delete(i);
       thirstAt = Math.max(thirstAt, time + 0.6);
       audio.squash();
       close();
+      return true;
     }
 
     /** A small bed or a big one: the harder task gives more. */
@@ -686,10 +709,10 @@ function mount(root: HTMLElement, app: App): () => void {
             onclick: () => {
               plots = null;
               rest.push(pair[1 - k]!);
-              sown(id, t);
-              say(
-                `${t.a} ${t.a === 1 ? 'Reihe' : 'Reihen'} mit je ${t.b} ${c.name}`
-              );
+              if (sown(id, t))
+                say(
+                  `${t.a} ${t.a === 1 ? 'Reihe' : 'Reihen'} mit je ${t.b} ${c.name}`
+                );
             }
           },
           icon(
@@ -723,6 +746,7 @@ function mount(root: HTMLElement, app: App): () => void {
         el('div', { class: 'choices two' }, ...beds),
         closeButton()
       );
+      outdated = check;
       beds[0]!.focus({ preventScroll: true });
     }
   }
@@ -740,9 +764,6 @@ function mount(root: HTMLElement, app: App): () => void {
   root.addEventListener('pointerdown', touched, true);
   root.addEventListener('click', ghost, true);
 
-  /** Beds whose count was wrong and that are not gathered yet. */
-  const snails = new Set<number>();
-
   function gather(i: number, b: g.Bed): void {
     lastFocus = i;
     const crop = g.cropOf(b.crop);
@@ -753,7 +774,7 @@ function mount(root: HTMLElement, app: App): () => void {
       key: `${Math.min(b.a, b.b)}x${Math.max(b.a, b.b)}`
     };
     const since = performance.now();
-    let missed = snails.has(i);
+    let missed = !!b.missed;
     let counted: number | undefined = missed ? b.a : undefined;
     const field = el('canvas', { class: 'field', 'aria-hidden': 'true' });
     const info = el(
@@ -766,6 +787,11 @@ function mount(root: HTMLElement, app: App): () => void {
     const pad = numpad(
       () => task.result,
       v => {
+        elsewhere();
+        if (!box.isConnected) {
+          shut = true;
+          return;
+        }
         if (missed) {
           if (v !== task.result) {
             audio.wrong();
@@ -783,7 +809,8 @@ function mount(root: HTMLElement, app: App): () => void {
         if (ok) finish(true);
         else {
           missed = true;
-          snails.add(i);
+          // Kept with the bed, so that leaving does not make it a new task.
+          change(x => void (x.beds[i]!.missed = true));
           audio.wrong();
           explain();
         }
@@ -796,6 +823,20 @@ function mount(root: HTMLElement, app: App): () => void {
       el('div', { class: 'padside' }, ask, pad.root, closeButton())
     );
     box.classList.add('gather');
+    outdated = () => {
+      const now = garden.beds[i];
+      if (
+        !now ||
+        now.giant ||
+        !g.ripe(now) ||
+        now.crop !== b.crop ||
+        now.a !== b.a ||
+        now.b !== b.b
+      )
+        changed();
+      // Counted wrong over there: here it must not count again.
+      else if (now.missed && !missed) gather(i, now);
+    };
     onKey = e => pad.key(e);
 
     const paint = (): void => {
@@ -855,7 +896,6 @@ function mount(root: HTMLElement, app: App): () => void {
         if (got && all) g.learn(x);
         return got;
       });
-      snails.delete(i);
       shut = true;
       if (all) audio.right(Math.min(7, trainer.right));
       else audio.pop();
@@ -997,6 +1037,11 @@ function mount(root: HTMLElement, app: App): () => void {
     const pad = numpad(
       () => task?.result ?? -1,
       v => {
+        elsewhere();
+        if (!box.isConnected) {
+          shut = true;
+          return;
+        }
         if (!task) return;
         if (missed) {
           if (v !== task.result) {
@@ -1037,6 +1082,17 @@ function mount(root: HTMLElement, app: App): () => void {
     );
     const box = open(el('div', { class: 'fieldside' }, field, info), side);
     box.classList.add('gather', 'pulls');
+    outdated = () => {
+      // Out of the ground: only the result is left to show.
+      if (scene.joined >= g.PULLS) return;
+      const now = garden.beds[i];
+      if (
+        !now?.giant ||
+        now.crop !== b.crop ||
+        (now.pulls?.length ?? 0) !== scene.joined
+      )
+        changed();
+    };
 
     /** A light task or a heavy one: the giant weighs what they come to. */
     function choosing(): void {
@@ -1227,9 +1283,10 @@ function mount(root: HTMLElement, app: App): () => void {
                   'aria-label': `Schenken für ${a.price} Taler`,
                   disabled: garden.coins < a.price,
                   onclick: () => {
-                    if (!change(x => g.grant(x, a.id))) return;
-                    audio.fanfare();
-                    since = t;
+                    if (change(x => g.grant(x, a.id))) {
+                      audio.fanfare();
+                      since = t;
+                    }
                     show();
                   }
                 },
@@ -1260,6 +1317,7 @@ function mount(root: HTMLElement, app: App): () => void {
       closeButton('In den Garten')
     );
     box.classList.add('home');
+    outdated = show;
     closing = loop(
       () => void (t += 1 / 60),
       () => {
@@ -1304,8 +1362,8 @@ function mount(root: HTMLElement, app: App): () => void {
             class: 'pay',
             disabled: garden.coins < price,
             onclick: () => {
-              if (!buy()) return;
-              audio.fanfare();
+              // Otherwise another tab was faster: show what there is now.
+              if (buy()) audio.fanfare();
               shop();
             }
           },
@@ -1325,7 +1383,7 @@ function mount(root: HTMLElement, app: App): () => void {
             c.scale(0.01, 0.01);
             draw.bed(c, 100, 80, null, { growth: 0, time: 0 });
           }),
-          () => change(g.buyBed)
+          () => change(x => g.bedPrice(x) === price && g.buyBed(x))
         )
       );
     for (const c of g.CROPS)
@@ -1378,6 +1436,7 @@ function mount(root: HTMLElement, app: App): () => void {
           ),
       closeButton('In den Garten')
     );
+    outdated = shop;
   }
 
   // --- Running ---------------------------------------------------------------------
@@ -1400,11 +1459,19 @@ function mount(root: HTMLElement, app: App): () => void {
     }
   };
   document.addEventListener('keydown', keys);
-  const elsewhere = (): void => {
+  /** Takes over what another tab has saved. */
+  function elsewhere(): void {
+    store.reload();
     garden = store.game('garten', g.readGarden);
     g.fillOrders(garden, Math.random);
+    // The tables may have been changed as well.
+    const keys = pool(store.now);
+    const fits = (t: Task): boolean => keys.includes(t.key);
+    if (!plots?.every(fits)) plots = null;
+    if (!ropes?.every(fits)) ropes = null;
     render();
-  };
+    outdated?.();
+  }
   addEventListener('storage', elsewhere);
 
   let ripe = '';

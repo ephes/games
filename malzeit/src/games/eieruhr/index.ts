@@ -413,11 +413,19 @@ function mount(root: HTMLElement, app: App): () => void {
   }
   let onResume = (): void => {};
 
-  /** The bell rings and everybody dances. */
+  /** Saves the result, then the bell rings and everybody dances. */
   function celebrate(): void {
+    const q = quiz;
+    // Before the party: the child may leave while it goes on.
+    if (q instanceof Exam)
+      save(p => {
+        p.seals[q.row] = Math.max(p.seals[q.row] ?? 0, q.seal);
+      });
+    else if (q && q.right > old)
+      save(p => (p.best = Math.max(p.best, q.right)));
     hud.hidden = true;
     card.hidden = true;
-    if (!quiz?.right) {
+    if (!q?.right) {
       // Nothing to dance about, and no fuss either.
       end();
       return;
@@ -457,9 +465,6 @@ function mount(root: HTMLElement, app: App): () => void {
     const parts: (Node | null)[] = [];
     if (q instanceof Exam) {
       const rank = q.seal;
-      save(p => {
-        p.seals[q.row] = Math.max(p.seals[q.row] ?? 0, rank);
-      });
       audio.fanfare();
       const row = el('span', { class: 'nobreak' }, `${q.row}er-Reihe`);
       parts.push(
@@ -486,7 +491,6 @@ function mount(root: HTMLElement, app: App): () => void {
       );
     } else {
       const record = q.right > old;
-      if (record) save(p => (p.best = Math.max(p.best, q.right)));
       if (record) audio.fanfare();
       const sums = q.right === 1 ? 'Aufgabe' : 'Aufgaben';
       parts.push(

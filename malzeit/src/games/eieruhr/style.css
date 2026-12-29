@@ -39,7 +39,7 @@
 }
 .album {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   justify-items: center;
   gap: 4px 0;
   width: 100%;
@@ -49,6 +49,11 @@
 }
 .portrait {
   display: block;
+}
+/* Its size stands on the picture itself. */
+.album .portrait {
+  max-width: 100%;
+  height: auto !important;
 }
 .hatched {
   display: flex;
