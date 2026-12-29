@@ -2,7 +2,7 @@ import type { App, Game } from '../../core/app.ts';
 import type { Song } from '../../core/audio.ts';
 import { missedList } from '../../core/parts.ts';
 import type { Trainer } from '../../core/tasks.ts';
-import { el, fit, loop, offer } from '../../core/ui.ts';
+import { away, el, fit, loop, offer } from '../../core/ui.ts';
 import { photo, PLACES, secret } from './photo.ts';
 import { CUSHION, LEVELS, NEST, Raid } from './sim.ts';
 import { View } from './view.ts';
@@ -614,12 +614,12 @@ function mount(root: HTMLElement, app: App): () => void {
   canvas.addEventListener('pointercancel', lift);
   document.addEventListener('keydown', keydown);
   document.addEventListener('keyup', keyup);
-  const hidden = (): void => {
+  const back = away(() => {
     held.clear();
-    if (document.hidden) pause();
-  };
-  document.addEventListener('visibilitychange', hidden);
-  addEventListener('blur', hidden);
+    finger = -1;
+    raid.aim = null;
+    pause();
+  });
 
   let dpr = 1;
   const unfit = fit(canvas, (w, h, d) => {
@@ -666,8 +666,7 @@ function mount(root: HTMLElement, app: App): () => void {
     audio.play(null);
     document.removeEventListener('keydown', keydown);
     document.removeEventListener('keyup', keyup);
-    document.removeEventListener('visibilitychange', hidden);
-    removeEventListener('blur', hidden);
+    back();
   };
 }
 
