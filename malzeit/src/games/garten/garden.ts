@@ -114,6 +114,8 @@ export interface Bed {
   pulls?: number[];
   /** Where the rainbow ended: the harvest brings more coins. */
   gold?: true;
+  /** Counted wrong once: snails take half, and it is not asked again. */
+  missed?: true;
 }
 export interface Order {
   who: number;
@@ -507,7 +509,8 @@ export function readGarden(d: Record<string, unknown>): Garden {
         typeof b.drops === 'number' ? count(b.drops) : needs(kind)
       ),
       ...(kind.giant && pulls.length > 0 && { pulls }),
-      ...(b.gold === true && !kind.giant && { gold: true as const })
+      ...(b.gold === true && !kind.giant && { gold: true as const }),
+      ...(b.missed === true && !kind.giant && { missed: true as const })
     };
   });
   while (beds.length < 2) beds.push(null);

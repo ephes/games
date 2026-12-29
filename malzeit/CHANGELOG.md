@@ -44,3 +44,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **Eieruhr** the eggs stuck out of their box. On small phones held sideways
   "Gemütlich" fits into its button again, and in **Krümelklau** the names of
   the blankets no longer run into each other.
+- **Rolle, Kloß!**: a touch right on a plate takes its number, also when the
+  plate is already in the middle of the picture, where one jumps. Before, the
+  dumpling jumped and the right answer could count as a mistake.
+- **Popcorn**: turning the phone during a task no longer hides the numbers.
+  "Los geht’s" in a tab opened earlier goes on from the floor reached meanwhile
+  instead of starting again; only "Von vorn anfangen" does that.
+- **Eieruhr** and **Krümelklau** save records, seals, stars and ants before the
+  celebration, so leaving during it loses nothing.
+- **Naschgarten**: a mistake stays with its bed. Leaving and coming back no
+  longer counts it again or brings the whole harvest. With two tabs open, only
+  the bed and the price on the screen are gathered and paid.
+- A missed task no longer comes back after its table was switched off.

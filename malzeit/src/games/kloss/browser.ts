@@ -1,8 +1,8 @@
 import type { Page } from 'playwright';
 
 /**
- * While a task is open: to the side, then up, then a touch in the middle. All
- * that only steers and jumps; full speed needs a touch on a plate.
+ * While a task is open: to the side, then up, then touches in the middle. All
+ * that only steers and jumps; full speed needs a touch right on a plate.
  */
 async function hops(p: Page): Promise<string> {
   await p.evaluate(
@@ -27,7 +27,14 @@ async function hops(p: Page): Promise<string> {
     return `a swipe up after one to the side: lane ${lane}, jump ${up}, full speed ${boost}`;
   // Again and again until the plates are there: one of them comes by.
   for (let n = 1; ; n++) {
-    await p.mouse.click(width / 2, height / 2);
+    // Beside the plates, wherever they are by now.
+    const free = await p.evaluate<number>(`(() => {
+      const v = kloss.view;
+      for (let y = ${height * 0.47}; y < ${height}; y += 4)
+        if (v.plates.every(p => Math.hypot(p.x - ${width / 2}, p.y - y) > p.r * 0.65))
+          return y;
+    })()`);
+    await p.mouse.click(width / 2, free);
     [lane, up, boost] = await state();
     if (boost) return `touch ${n} in the middle: full speed`;
     if (await p.evaluate<boolean>(`!kloss.run().gate`)) {
@@ -57,10 +64,17 @@ export async function play(p: Page): Promise<string> {
   });
   if (out) return 'the pause button is outside';
   // Three right plates, each touched where it is seen, make a giant.
+  // The second and third only when they are already where one jumps.
   for (let n = 1; n <= 3; n++) {
     await p.evaluate(
       `for (let i = 0; i < 1500 && !kloss.run().gate; i++) { kloss.run().safe = 1; pump(1); } pump(2)`
     );
+    if (n > 1)
+      await p.evaluate(`(() => {
+        const r = kloss.run();
+        r.lane = r.gate.answers.indexOf(r.gate.task.result) === 1 ? 1 : 0;
+        while (r.gate.z - r.dist > r.pace * 0.5) pump(1);
+      })()`);
     const at = await p.evaluate<{ x: number; y: number }>(
       `(() => { const { answers, task } = kloss.run().gate; return kloss.view.plates[answers.indexOf(task.result)]; })()`
     );

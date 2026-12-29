@@ -151,11 +151,15 @@ function mount(root: HTMLElement, app: App): () => void {
     question.textContent = text;
     question.className = `question ${text ? 'show' : ''} ${look}`;
   }
-  const askNow = (): void => {
-    ask(`${climb.task.a} · ${climb.task.b}`);
+  /** Finds out how far down the task and the note reach. */
+  const measure = (): void => {
     // Sideways the note stands beside the task instead of below it.
     const below = getComputedStyle(note).position === 'absolute' ? 0 : 46;
     view.top = question.offsetTop + question.offsetHeight + below;
+  };
+  const askNow = (): void => {
+    ask(`${climb.task.a} · ${climb.task.b}`);
+    measure();
   };
 
   /** All friends in a picture; empty places show what is still to be found. */
@@ -186,6 +190,24 @@ function mount(root: HTMLElement, app: App): () => void {
   }
   let unbook = (): void => {};
 
+  /** Back into the pot. */
+  const reset = (p: Progress): void => {
+    p.floor = p.from = 0;
+    p.mistakes = 0;
+    p.crew = [];
+    p.jar = 0;
+  };
+  /** Goes on from where the way is now; another tab may have climbed on. */
+  function goOn(): void {
+    save(p => {
+      if (!p.floor) reset(p);
+    });
+    begin(progress.floor);
+  }
+  function startOver(): void {
+    save(reset);
+    begin(0);
+  }
   /** The lowest floor whose friend was never met, or -1. */
   const lacking = (): number => progress.friends.indexOf(0);
   /** Goes straight to the floor of a friend; all others below come along. */
@@ -210,7 +232,7 @@ function mount(root: HTMLElement, app: App): () => void {
     const lack = lacking();
     const go = el(
       'button',
-      { type: 'button', class: 'go', onclick: () => begin(floor) },
+      { type: 'button', class: 'go', onclick: goOn },
       floor ? `Weiter ab Etage ${floor}` : 'Los geht’s'
     );
     panel.replaceChildren(
@@ -246,7 +268,7 @@ function mount(root: HTMLElement, app: App): () => void {
         floor
           ? el(
               'button',
-              { type: 'button', class: 'quiet', onclick: () => begin(0) },
+              { type: 'button', class: 'quiet', onclick: startOver },
               'Von vorn anfangen'
             )
           : null,
@@ -273,13 +295,6 @@ function mount(root: HTMLElement, app: App): () => void {
   function begin(floor: number): void {
     audio.unlock();
     trainer = app.trainer();
-    if (floor === 0)
-      save(p => {
-        p.floor = p.from = 0;
-        p.mistakes = 0;
-        p.crew = [];
-        p.jar = 0;
-      });
     climb = new Climb(trainer, floor, Math.random, progress);
     view.jumpTo(climb);
     held.clear();
@@ -351,10 +366,7 @@ function mount(root: HTMLElement, app: App): () => void {
       p.moons++;
       // Only a way that began in the pot can be the best.
       if (!from) p.best = p.best < 0 ? mistakes : Math.min(p.best, mistakes);
-      p.floor = p.from = 0;
-      p.mistakes = 0;
-      p.crew = [];
-      p.jar = 0;
+      reset(p);
     });
   }
 
@@ -370,7 +382,13 @@ function mount(root: HTMLElement, app: App): () => void {
       {
         type: 'button',
         class: 'go',
-        onclick: () => (lack > 0 ? fetchFriend(lack) : begin(0))
+        onclick: () => {
+          // Unless another tab is on its way up by now.
+          store.reload();
+          const { floor } = store.game('popcorn', readProgress);
+          if (lack > 0 && !floor) fetchFriend(lack);
+          else goOn();
+        }
       },
       lack > 0 ? `${NAMES[lack]!} holen` : 'Noch mal hoch'
     );
@@ -576,10 +594,19 @@ function mount(root: HTMLElement, app: App): () => void {
     pause();
   });
 
+  /** Another tab has saved. */
+  const elsewhere = (): void => {
+    if (state !== 'title') return;
+    progress = store.game('popcorn', readProgress);
+    title();
+  };
+  addEventListener('storage', elsewhere);
+
   let dpr = 1;
   const unfit = fit(canvas, (w, h, d) => {
     dpr = d;
     view.size(w, h);
+    if (!hud.hidden) measure();
     view.jumpTo(climb);
     view.draw(ctx, climb, dpr);
   });
@@ -624,6 +651,7 @@ function mount(root: HTMLElement, app: App): () => void {
     audio.play(null);
     document.removeEventListener('keydown', keydown);
     document.removeEventListener('keyup', keyup);
+    removeEventListener('storage', elsewhere);
     unaway();
   };
 }

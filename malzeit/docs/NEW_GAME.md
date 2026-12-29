@@ -78,7 +78,9 @@ export default beispiel;
   wrong answers. `trainer.thinkTime(task)` says how many seconds a child
   should get at least.
 - `core/save.ts`: `store.game(id, check)` reads and `store.update(id, check,
-edit)` changes the progress of a game, safely with two open tabs.
+edit)` changes the progress of a game, safely with two open tabs. What is
+  already on the screen may be older: follow the `storage` event, and compare
+  before booking. Save a result before celebrating it.
 - `core/audio.ts`: `play(song)`, `hush(paused)` and sounds such as `right`,
   `wrong`, `coin`, `jump`, `whoosh`, `fanfare`. All of it is synthesised. A `Song` is
   chords and a tune; its `beat` (`groove`, `bounce`, `soft`, `sneak`, `clock`)

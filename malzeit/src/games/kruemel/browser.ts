@@ -65,7 +65,7 @@ export async function play(p: Page): Promise<string> {
       return `letting go is wrong while the cat ${mood}`;
   await again();
   await p.evaluate(`(() => {
-      for (let n = 0; n < 400 && !document.querySelector('.panel'); n++) {
+      for (let n = 0; n < 400 && kruemel.raid().phase !== 'parade'; n++) {
         const r = kruemel.raid();
         const to = r.phase === 'big' ? { x: 17, y: 5.8 }
           : r.open ? r.biscuits.find(b => b.value === r.task.result)
@@ -76,8 +76,16 @@ export async function play(p: Page): Promise<string> {
         pump(6);
       }
     })()`);
-  const s = (await saved(p, 'kruemel')) as
-    { stars?: number[]; tower?: number; things?: number[] } | undefined;
+  type Saved =
+    | { stars?: number[]; tower?: number; things?: number[]; colony?: number }
+    | undefined;
+  // It counts while the ants still march off, and only once.
+  const s = (await saved(p, 'kruemel')) as Saved;
+  await p.evaluate(`pump(60 * 4)`);
+  await p.locator('.panel .stars').waitFor();
+  const { colony } = (await saved(p, 'kruemel')) as NonNullable<Saved>;
+  if (!s?.colony) return 'the blanket waits for the end of the march';
+  if (colony !== s.colony) return 'the ants were counted twice';
   if (s?.stars?.[0] !== 3) return 'the blanket was not finished';
   if (s.tower !== 3) return 'the pile did not come home as one';
   return s.things?.length === 2 ? '' : 'the cat was not dressed up';

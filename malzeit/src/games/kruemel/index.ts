@@ -376,15 +376,20 @@ function mount(root: HTMLElement, app: App): () => void {
     panel.replaceChildren();
   }
 
-  function end(): void {
-    state = 'end';
-    const stars = raid.stars;
+  /** Saves a finished blanket, once, before the ants march off: the child may
+   * leave while they do. */
+  function win(): void {
     progress = store.update('kruemel', readProgress, p => {
-      p.stars[level] = Math.max(p.stars[level]!, stars);
+      p.stars[level] = Math.max(p.stars[level]!, raid.stars);
       p.colony += raid.ants;
       p.tower = Math.max(p.tower, raid.tower);
       p.things = [...new Set([...p.things, ...raid.gained])];
     });
+  }
+
+  function end(): void {
+    state = 'end';
+    const { stars } = raid;
     const got = wardrobe(level, progress.things).filter(t => t >= 0).length;
     hud.hidden = true;
     audio.play(SONG);
@@ -662,6 +667,7 @@ function mount(root: HTMLElement, app: App): () => void {
           );
           break;
         case 'parade':
+          win();
           ask('');
           audio.fanfare();
           view.burst(NEST, ['#ffd36b', '#d8402f', '#93c83e', '#fff8e4'], 44);
