@@ -12,6 +12,7 @@ and HTML, without a game library. Start with `README.md`.
 - `src/games/<id>/`: one folder per game with its rules, drawing, styles, tests
   and browser check. `src/main.ts` finds the folders by itself. How to add one:
   [docs/NEW_GAME.md](docs/NEW_GAME.md).
+- `films/`: scripts and camera for the films on the public page.
 - `src/overview.ts`: the start page. `tests/`: tests of the shared part.
 
 ## Rules
