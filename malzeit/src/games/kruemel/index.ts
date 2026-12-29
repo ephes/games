@@ -3,8 +3,9 @@ import type { Song } from '../../core/audio.ts';
 import { missedList } from '../../core/parts.ts';
 import type { Trainer } from '../../core/tasks.ts';
 import { away, el, fit, loop, offer } from '../../core/ui.ts';
+import { ROLES, single, THINGS } from './costume.ts';
 import { photo, PLACES, secret } from './photo.ts';
-import { CUSHION, LEVELS, NEST, Raid } from './sim.ts';
+import { BEAM, CUSHION, GIFT, LEVELS, NEST, Raid, SLOTS } from './sim.ts';
 import { View } from './view.ts';
 import './style.css';
 
@@ -81,21 +82,67 @@ interface Progress {
   colony: number;
   /** Most biscuits ever brought home at once. */
   tower: number;
+  /** What the cat has worn so far, see `THINGS`. */
+  things: number[];
 }
 const count = (n: unknown): number =>
   typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 export const readProgress = (d: Record<string, unknown>): Progress => {
   const list: unknown[] = Array.isArray(d.stars) ? d.stars : [];
+  const things: unknown[] = Array.isArray(d.things) ? d.things : [];
   return {
     stars: LEVELS.map((_, i) =>
       [1, 2, 3].includes(list[i] as number) ? (list[i] as number) : 0
     ),
     colony: count(d.colony),
-    tower: count(d.tower)
+    tower: count(d.tower),
+    things: THINGS.map((_, i) => i).filter(i => things.includes(i))
   };
 };
+/** What is new on each blanket. */
+const TRICKS = [
+  'Mops leuchtet mit den Augen!',
+  'Vorsicht, die Limo kippt!',
+  'Hier krabbeln freche Käfer!',
+  'Zieh die Maus auf!',
+  'Mops schlafwandelt!'
+];
+/** The four things of a blanket, or -1 for those still missing. */
+const wardrobe = (level: number, things: readonly number[]): number[] =>
+  Array.from({ length: SLOTS }, (_, i) => level * SLOTS + i).map(t =>
+    things.includes(t) ? t : -1
+  );
+/** The four things in a row, with question marks for those to come. */
+function rail(level: number, things: readonly number[]): HTMLElement {
+  const all = wardrobe(level, things);
+  const n = all.filter(t => t >= 0).length;
+  return el(
+    'div',
+    {
+      class: 'rail',
+      role: 'img',
+      'aria-label': `${n} von ${SLOTS} Sachen gefunden`
+    },
+    ...all.map(t => {
+      const p = el('canvas', { width: 112, height: 112 });
+      const c = p.getContext('2d')!;
+      if (t < 0) secret(c, 112, 112);
+      else {
+        c.translate(56, 56);
+        c.scale(34, 34);
+        single(c, t);
+      }
+      return p;
+    })
+  );
+}
 /** A sharp picture for the album; `level` below 0 is still secret. */
-function picture(level: number, w: number, h: number): HTMLCanvasElement {
+function picture(
+  level: number,
+  w: number,
+  h: number,
+  worn: readonly number[] = []
+): HTMLCanvasElement {
   const p = el('canvas', {
     class: 'photo',
     width: w * 2,
@@ -104,7 +151,7 @@ function picture(level: number, w: number, h: number): HTMLCanvasElement {
   });
   const c = p.getContext('2d')!;
   if (level < 0) secret(c, w * 2, h * 2);
-  else photo(c, w * 2, h * 2, level);
+  else photo(c, w * 2, h * 2, level, worn);
   return p;
 }
 const starline = (n: number): string => '★'.repeat(n) + '☆'.repeat(3 - n);
@@ -119,7 +166,9 @@ function mount(root: HTMLElement, app: App): () => void {
     return n < 0 ? LEVELS.length - 1 : n;
   };
   let level = open();
-  let raid = new Raid(level, trainer);
+  const lay = (n: number): Raid =>
+    new Raid(n, trainer, Math.random, progress.things);
+  let raid = lay(level);
   view.level(level);
   let state: 'title' | 'play' | 'pause' | 'end' = 'title';
 
@@ -171,6 +220,7 @@ function mount(root: HTMLElement, app: App): () => void {
   }
   const askNow = (): void => ask(`${raid.task.a} · ${raid.task.b}`);
   const touch = matchMedia('(pointer: coarse)').matches;
+  view.touch = touch;
   function hudNow(): void {
     loot.textContent = `${raid.brought} / ${raid.level.goal}`;
     team.textContent = `${raid.ants} ${raid.ants === 1 ? 'Ameise' : 'Ameisen'}`;
@@ -193,14 +243,19 @@ function mount(root: HTMLElement, app: App): () => void {
           'aria-pressed': String(i === level),
           onclick: () => {
             level = i;
-            raid = new Raid(level, trainer);
+            raid = lay(level);
             view.level(level);
             picks.forEach((b, k) =>
               b.setAttribute('aria-pressed', String(k === level))
             );
           }
         },
-        picture(progress.stars[i] ? i : -1, 128, 72),
+        picture(
+          progress.stars[i] ? i : -1,
+          128,
+          72,
+          wardrobe(i, progress.things)
+        ),
         el(
           'span',
           {},
@@ -211,8 +266,10 @@ function mount(root: HTMLElement, app: App): () => void {
             i > last
               ? 'noch zu'
               : progress.stars[i]
-                ? starline(progress.stars[i]!)
-                : 'Wo wacht Mops auf?'
+                ? `${starline(progress.stars[i]!)}  ${
+                    wardrobe(i, progress.things).filter(t => t >= 0).length
+                  } von ${SLOTS} Sachen`
+                : TRICKS[i]!
           )
         )
       )
@@ -230,7 +287,7 @@ function mount(root: HTMLElement, app: App): () => void {
         el(
           'p',
           {},
-          'Stapel die richtigen Kekse und trag sie ins Nest. Hebt Kater Mops den Kopf, bleib still stehen!'
+          'Stapel die richtigen Kekse und trag sie ins Nest. Kommt das Licht von Kater Mops, bleib stehen!'
         ),
         el('div', { class: 'choices places' }, ...picks),
         go,
@@ -270,7 +327,7 @@ function mount(root: HTMLElement, app: App): () => void {
     audio.unlock();
     level = n;
     trainer = app.trainer();
-    raid = new Raid(level, trainer);
+    raid = lay(level);
     raid.events = [];
     view.level(level);
     held.clear();
@@ -281,6 +338,7 @@ function mount(root: HTMLElement, app: App): () => void {
     audio.play(SONG);
     paused = breath = 0;
     told = false;
+    lessons = 100;
     say('Hol den richtigen Keks!', 3500);
     hudNow();
     (document.activeElement as HTMLElement | null)?.blur();
@@ -312,6 +370,7 @@ function mount(root: HTMLElement, app: App): () => void {
   }
   function resume(): void {
     held.clear();
+    waits = false;
     state = 'play';
     audio.hush(false);
     panel.replaceChildren();
@@ -324,7 +383,9 @@ function mount(root: HTMLElement, app: App): () => void {
       p.stars[level] = Math.max(p.stars[level]!, stars);
       p.colony += raid.ants;
       p.tower = Math.max(p.tower, raid.tower);
+      p.things = [...new Set([...p.things, ...raid.gained])];
     });
+    const got = wardrobe(level, progress.things).filter(t => t >= 0).length;
     hud.hidden = true;
     audio.play(SONG);
     audio.fanfare();
@@ -344,8 +405,18 @@ function mount(root: HTMLElement, app: App): () => void {
         'section',
         { class: 'panel' },
         el('h2', {}, 'Mops ist weg!'),
-        picture(level, 320, 176),
+        picture(level, 320, 176, raid.worn),
         el('p', {}, PLACES[level]!),
+        rail(level, progress.things),
+        el(
+          'p',
+          { class: 'help' },
+          got === SLOTS
+            ? `Alles beisammen: ${ROLES[level]!}!`
+            : raid.tower < GIFT
+              ? `Bring ${GIFT} Kekse auf einmal heim, dann zieht ihr ihm mehr an!`
+              : 'Höherer Turm, mehr Sachen! Was fehlt ihm noch?'
+        ),
         el(
           'p',
           {
@@ -360,23 +431,25 @@ function mount(root: HTMLElement, app: App): () => void {
         el(
           'dl',
           { class: 'sums' },
+          ...(
+            [
+              ['Mops ist weg', true],
+              [`Turm mit ${GIFT} Keksen`, raid.tower >= GIFT],
+              ['Höchstens 2 Patzer', raid.neat]
+            ] as const
+          ).map(([what, ok]) =>
+            el(
+              'div',
+              {},
+              el('dt', {}, what),
+              el('dd', { class: 'star' }, ok ? '★' : '☆')
+            )
+          ),
           el(
             'div',
             {},
             el('dt', {}, 'Neu im Volk'),
             el('dd', {}, `${raid.ants} Ameisen`)
-          ),
-          el(
-            'div',
-            {},
-            el('dt', {}, 'Höchster Turm'),
-            el('dd', {}, raid.tower === 1 ? '1 Keks' : `${raid.tower} Kekse`)
-          ),
-          el(
-            'div',
-            {},
-            el('dt', {}, 'Vom Kater erwischt'),
-            el('dd', {}, `${raid.caught} Mal`)
           )
         ),
         el(
@@ -395,6 +468,19 @@ function mount(root: HTMLElement, app: App): () => void {
   let breath = 0;
   /** The choice between home and one more was explained. */
   let told = false;
+  /** Slow steps left for whoever sees the light for the first time. */
+  let lessons = 0;
+  /** What to look for, as long as the solution of a mistake is needed. */
+  const search = (): string => `Such die ${raid.task.result}!`;
+  const searching = (): boolean => raid.open && raid.missed;
+  /** The sign on the blanket says the same without words. */
+  function warn(): void {
+    // After a mistake the solution stays, there is time to read it now.
+    if (searching()) say(search(), 9000, 'alarm');
+    else if (raid.cat.mood === 'peeks')
+      say('Steh still im Licht!', 9000, 'alarm');
+    else say(touch ? 'Psst! Loslassen!' : 'Psst! Stehen!', 9000, 'alarm');
+  }
   function react(): void {
     for (const e of raid.events.splice(0)) {
       switch (e.is) {
@@ -404,15 +490,24 @@ function mount(root: HTMLElement, app: App): () => void {
         case 'pick':
           audio.right(e.clean ? streak++ : (streak = 0));
           ask(`${raid.task.a} · ${raid.task.b} = ${raid.task.result}`, 'good');
+          view.burst(raid, ['#f5c878', '#93c83e', '#fff8e4'], 14);
           // What it says about the cat matters more now.
-          if (raid.watched || raid.cat.mood === 'hunts') told = true;
-          else if (raid.left === 0) say('Das sind alle! Ab ins Nest!', 2600);
+          // While it sniffs at a cup, walking on is safe.
+          if (raid.watched && raid.cat.mood !== 'sniffs') warn();
+          if (raid.watched || raid.cat.mood === 'hunts') break;
+          if (raid.left === 0) say('Das sind alle! Ab ins Nest!', 2600);
           else if (!told) {
             told = true;
-            say('Ab ins Nest? Oder noch einen?', 3400);
-          } else if (e.pile > 2) say(`${e.pile} Kekse auf dem Rücken!`, 1500);
+            say(
+              raid.gift
+                ? `Mit ${raid.gift} gibt es was Lustiges!`
+                : 'Ab ins Nest? Oder noch einen?',
+              3400
+            );
+          } else if (raid.gift === e.pile)
+            say('Heim damit! Überraschung!', 2200);
+          else if (e.pile > 2) say(`${e.pile} Kekse auf dem Rücken!`, 1500);
           else note.classList.remove('show');
-          view.burst(raid, ['#f5c878', '#93c83e', '#fff8e4'], 14);
           break;
         case 'wrong':
           streak = 0;
@@ -421,7 +516,7 @@ function mount(root: HTMLElement, app: App): () => void {
           say(
             raid.phase === 'carry'
               ? `Mops mag lieber die ${e.task.result}.`
-              : `Zerbröselt! Such die ${e.task.result}.`,
+              : `Zerbröselt! ${search()}`,
             2800
           );
           view.burst(e.at, ['#d9983f', '#f5c878'], 18);
@@ -433,9 +528,16 @@ function mount(root: HTMLElement, app: App): () => void {
             ['#ffd36b', '#d8402f', '#93c83e', '#fff8e4'],
             20 + e.pile * 12
           );
-          if (e.pile > 1)
-            say(`${e.pile} auf einmal! ${e.ants} Ameisen kommen dazu.`, 2400);
+          if (e.pile > 1) say(`${e.pile} auf einmal! +${e.ants} Ameisen`, 2400);
           else if (e.ants) say('Eine Ameise läuft jetzt mit!');
+          break;
+        case 'dress':
+          audio.jump();
+          view.dress(e.thing, raid.phase === 'lift' ? raid : NEST);
+          say(
+            e.fresh ? `Für Mops: ${THINGS[e.thing]!}!` : 'Mops zieht sich um!',
+            3000
+          );
           break;
         case 'sugar':
           audio.coin(raid.sugar);
@@ -444,23 +546,44 @@ function mount(root: HTMLElement, app: App): () => void {
           // Like the game with the music: when it stops, nobody moves.
           audio.play(null);
           audio.tick();
-          say(
-            touch ? 'Psst! Loslassen, still stehen!' : 'Psst! Still stehen!',
-            2800,
-            'alarm'
-          );
+          warn();
+          break;
+        case 'dream':
+          audio.play(SONG);
+          audio.pop();
+          say(searching() ? search() : 'Hatschi! Nur geträumt.', 1700);
           break;
         case 'peek':
           audio.clink();
+          warn();
+          break;
+        case 'rest':
+          audio.tick();
+          if (!searching() && !raid.moving)
+            say(raid.cup ? 'Nur ein Becher?' : 'Nur ein Keks?', 9000, 'alarm');
+          break;
+        case 'blink':
+          audio.tick();
+          if (!searching()) say('Halt! Er guckt noch mal!', 9000, 'alarm');
           break;
         case 'phew':
           audio.play(SONG);
           audio.pop();
-          say('Puh! Er schläft weiter.', 1500);
+          say(searching() ? search() : 'Puh! Er schläft weiter.', 1500);
           if (raid.open && !raid.missed) askNow();
           break;
         case 'calm':
           audio.play(SONG);
+          if (note.classList.contains('alarm')) note.classList.remove('show');
+          break;
+        case 'sniff':
+          audio.tick();
+          say('Schnüff! Nur ein Becher?', 2400, 'alarm');
+          break;
+        case 'whir':
+          audio.play(SONG);
+          audio.whoosh();
+          say('Mops jagt die Maus! Lauf!', 2600);
           break;
         case 'seen':
           audio.play(HUNT);
@@ -470,7 +593,8 @@ function mount(root: HTMLElement, app: App): () => void {
           break;
         case 'escaped':
           audio.play(SONG);
-          if (e.close && raid.dry) say('Entwischt! Das war knapp!', 2200);
+          if (raid.dry)
+            say(e.close ? 'Entwischt! Das war knapp!' : 'Entwischt!', 2000);
           break;
         case 'caught':
           audio.bump();
@@ -479,19 +603,15 @@ function mount(root: HTMLElement, app: App): () => void {
           view.burst(raid, ['#d9983f', '#fff0d6', '#f5c878'], 16 + 8 * e.pile);
           say(
             e.pile > 1
-              ? `Mampf! Mops frisst ${e.pile} Kekse und ist satt.`
-              : 'Mampf! Mops frisst den Keks und ist satt.',
+              ? `Mampf! ${e.pile} Kekse sind weg.`
+              : 'Mampf! Der Keks ist weg.',
             2800
           );
           audio.play(SONG);
           break;
         case 'warn':
           audio.clink();
-          say(
-            'Die Limo kippt! Ab ins Nest oder unter einen Becher!',
-            5600,
-            'alarm'
-          );
+          say('Die Limo kippt! In Deckung!', 3400, 'alarm');
           break;
         case 'flood':
           audio.whoosh();
@@ -499,15 +619,11 @@ function mount(root: HTMLElement, app: App): () => void {
         case 'washed':
           audio.squash();
           streak = 0;
-          say('Platsch! Zurück ins Nest gespült.', 2600);
+          say('Platsch! Zurück ins Nest.', 2600);
           break;
         case 'bump':
           audio.bump();
-          say(
-            e.lost
-              ? 'Autsch, ein Käfer! Der oberste Keks ist weg.'
-              : 'Autsch, ein Käfer!'
-          );
+          say(e.lost ? 'Autsch! Ein Keks ist weg.' : 'Autsch, ein Käfer!');
           break;
         case 'big':
           audio.play(SONG);
@@ -521,7 +637,8 @@ function mount(root: HTMLElement, app: App): () => void {
         case 'lift':
           audio.play(MARCH);
           audio.jump();
-          say('Hau ruck!', 1400);
+          // What it gets to wear comes right after this.
+          if (!raid.bare) say('Hau ruck!', 1400);
           view.burst(CUSHION, ['#a57abb', '#ffd36b', '#fff8e4'], 24);
           break;
         case 'treat':
@@ -530,8 +647,8 @@ function mount(root: HTMLElement, app: App): () => void {
           view.burst(raid, ['#f5c878', '#d9983f', '#ee6f8f'], 20);
           say(
             [
-              'Er schmatzt und träumt weiter.',
-              'Noch einer, dann schläft er fest.',
+              'Er schmatzt und schläft.',
+              'Noch einer, dann ist Ruhe.',
               'Tief und fest. Raus mit ihm!'
             ][e.count - 1]!,
             2200
@@ -551,6 +668,15 @@ function mount(root: HTMLElement, app: App): () => void {
 
   // --- Steering -----------------------------------------------------------------
 
+  /** The light is on the ant, or closer to it than this. */
+  const near = (gap: number): boolean => {
+    const { cat, x, y } = raid;
+    const off = Math.atan2(y - cat.y, x - cat.x) - cat.beam;
+    return (
+      cat.mood === 'peeks' &&
+      Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < BEAM + gap
+    );
+  };
   const held = new Set<string>();
   const DIRS: Record<string, [number, number]> = {
     ArrowLeft: [-1, 0],
@@ -578,20 +704,25 @@ function mount(root: HTMLElement, app: App): () => void {
   let finger = -1;
   let spot = { x: 0, y: 0 };
   let since = 0;
+  /** The finger lies there, but the ant had better not walk yet. */
+  let waits = false;
+  /** It came down to stop the ant. */
+  let brakes = false;
+  /** Steps without any light near the waiting ant. */
+  let dark = 0;
   const point = (e: PointerEvent): void => {
     if (e.type === 'pointerdown') {
       if (state !== 'play') return;
       const at = root.getBoundingClientRect();
       const to = view.at(e.clientX - at.left, e.clientY - at.top);
-      // A tap while the cat looks, or onto the ant itself, means stop.
-      if (
+      // A tap while the cat is awake stops an ant on its way.
+      brakes =
         raid.watched &&
-        (raid.cat.mood === 'peeks' ||
-          Math.hypot(to.x - raid.x, to.y - raid.y) < 2)
-      ) {
-        raid.aim = null;
-        return;
-      }
+        (raid.moving || Math.hypot(to.x - raid.x, to.y - raid.y) < 2);
+      raid.aim = null;
+      // A finger that comes down in the light waits until the light is gone.
+      waits = brakes || raid.lit;
+      dark = 0;
       since = performance.now();
       finger = e.pointerId;
       canvas.setPointerCapture(finger);
@@ -599,14 +730,15 @@ function mount(root: HTMLElement, app: App): () => void {
     if (e.pointerId !== finger) return;
     const b = root.getBoundingClientRect();
     spot = { x: e.clientX - b.left, y: e.clientY - b.top };
-    raid.aim = view.at(spot.x, spot.y);
+    if (!waits) raid.aim = view.at(spot.x, spot.y);
   };
   // After a tap the ant walks there; a finger that was held steers, and
   // letting go stops.
   const lift = (e: PointerEvent): void => {
     if (e.pointerId !== finger) return;
     finger = -1;
-    if (performance.now() - since > 260) raid.aim = null;
+    if (waits || brakes || performance.now() - since > 260) raid.aim = null;
+    waits = brakes = false;
   };
   canvas.addEventListener('pointerdown', point);
   canvas.addEventListener('pointermove', point);
@@ -617,6 +749,7 @@ function mount(root: HTMLElement, app: App): () => void {
   const back = away(() => {
     held.clear();
     finger = -1;
+    waits = false;
     raid.aim = null;
     pause();
   });
@@ -635,8 +768,14 @@ function mount(root: HTMLElement, app: App): () => void {
         raid.dx += DIRS[k]![0];
         raid.dy += DIRS[k]![1];
       }
+      // Goes on when the light has moved on, or the cat sleeps again.
+      if (waits) {
+        const safe = raid.cat.mood === 'peeks' ? !near(0.25) : !raid.watched;
+        dark = safe ? dark + 1 : 0;
+        if (dark > (brakes ? 36 : 12)) waits = false;
+      }
       // The blanket may move under a resting finger.
-      if (finger >= 0) raid.aim = view.at(spot.x, spot.y);
+      if (finger >= 0 && !waits) raid.aim = view.at(spot.x, spot.y);
       // For a moment everything gets slow when the paw is almost there.
       const { cat } = raid;
       if (
@@ -646,6 +785,19 @@ function mount(root: HTMLElement, app: App): () => void {
       ) {
         if (++paused % 3) return;
         breath--;
+      }
+      // The first light on the first blanket comes slowly, so that everybody
+      // sees what it means before anything happens.
+      if (
+        level === 0 &&
+        raid.looks === 1 &&
+        lessons > 0 &&
+        raid.moving &&
+        !raid.dry &&
+        near(0.08)
+      ) {
+        if (++paused % 4) return;
+        lessons--;
       }
       raid.step();
       react();
@@ -675,7 +827,7 @@ const kruemel: Game = {
   order: 40,
   title: 'Krümelklau',
   about:
-    'Ameisen plündern ein Picknick. Stapel die richtigen Kekse, halt still, wenn der Kater guckt, und trag ihn am Ende davon.',
+    'Ameisen plündern ein Picknick. Stapel die richtigen Kekse, steh still im Licht des Katers und zieh ihm lustige Sachen an.',
   cover(c, w, h) {
     let n = 0.3;
     const raid = new Raid(
@@ -688,7 +840,9 @@ const kruemel: Game = {
     );
     // A small scene in the middle of the blanket.
     raid.things = [{ x: 3.6, y: 9.5, r: 1.5, look: 3 }];
-    raid.cups = [{ x: 16, y: 13.4 }];
+    const cup = { x: 16, y: 13.4 };
+    raid.cups = [{ ...cup, home: cup, hops: false }];
+    raid.worn = [4, 5, -1, -1];
     raid.grains = [
       { x: 7, y: 8.4 },
       { x: 13.4, y: 8 }

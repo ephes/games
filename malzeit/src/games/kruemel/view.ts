@@ -8,15 +8,20 @@ import {
   poly,
   TAU
 } from '../../core/paint.ts';
+import { headwear, LYING, neckwear, RUNNING, single } from './costume.ts';
 import {
+  BEAM,
   type Beetle,
   type Biscuit,
   type Cat,
   CUP,
+  type Cup,
   CUSHION,
+  GLOW,
+  GRACE,
   H,
+  type Mouse,
   NEST,
-  PEEK,
   type Raid,
   type Spot,
   type Thing,
@@ -325,8 +330,83 @@ function cushion(c: Ctx, at: Spot): void {
   c.restore();
 }
 
-/** The cat Mops from above, curled up or on its feet. */
-function cat(c: Ctx, k: Cat, time: number): void {
+/** A clockwork mouse with a key in its back. */
+function mouse(c: Ctx, m: Mouse, time: number): void {
+  const runs = m.mood === 'runs';
+  c.save();
+  c.translate(m.x, m.y);
+  c.fillStyle = 'rgba(58, 31, 61, 0.22)';
+  oval(c, 0.08, 0.16, 1, 0.75);
+  c.fill();
+  c.rotate(runs ? m.turn : -0.5 + Math.sin(time * 5) * 0.06);
+  c.strokeStyle = '#ee6f8f';
+  c.lineWidth = 0.13;
+  c.lineCap = 'round';
+  c.beginPath();
+  c.moveTo(-0.9, 0);
+  c.quadraticCurveTo(-1.5, Math.sin(time * 9) * 0.5, -2, 0.1);
+  c.stroke();
+  c.fillStyle = '#8f97b5';
+  oval(c, 0, 0, 1.05, 0.68);
+  c.fill();
+  c.fillStyle = '#aab1cb';
+  oval(c, -0.1, -0.12, 0.75, 0.36);
+  c.fill();
+  for (const s of [-1, 1]) {
+    c.fillStyle = '#8f97b5';
+    circle(c, 0.42, s * 0.5, 0.34);
+    c.fill();
+    c.fillStyle = '#f6c3cf';
+    circle(c, 0.42, s * 0.5, 0.2);
+    c.fill();
+    c.fillStyle = INK;
+    circle(c, 0.78, s * 0.2, 0.09);
+    c.fill();
+  }
+  c.fillStyle = '#ee6f8f';
+  circle(c, 1.05, 0, 0.13);
+  c.fill();
+  // The key turns while it runs and trembles while it waits.
+  c.translate(-0.35, 0);
+  c.scale(1, runs ? Math.cos(time * 22) : 1);
+  c.fillStyle = '#f3b92f';
+  for (const s of [-1, 1]) {
+    oval(c, 0, s * 0.42, 0.24, 0.32);
+    c.fill();
+  }
+  c.fillStyle = '#c98a1a';
+  circle(c, 0, 0, 0.16);
+  c.fill();
+  c.restore();
+}
+
+/** A present that waits for a pile high enough. */
+function present(c: Ctx, r: number): void {
+  c.save();
+  c.scale(r, r);
+  c.fillStyle = '#ee6f8f';
+  box(c, -0.8, -0.35, 1.6, 1.15, 0.12);
+  c.fill();
+  c.fillStyle = '#d8402f';
+  box(c, -0.92, -0.62, 1.84, 0.42, 0.1);
+  c.fill();
+  c.fillStyle = '#ffd36b';
+  c.fillRect(-0.16, -0.62, 0.32, 1.42);
+  for (const s of [-1, 1]) {
+    oval(c, s * 0.34, -0.82, 0.34, 0.2, s * -0.5);
+    c.fill();
+  }
+  c.restore();
+}
+
+/** The cat Mops from above, curled up or on its feet, and what it wears. */
+function cat(
+  c: Ctx,
+  k: Cat,
+  time: number,
+  worn: readonly number[],
+  walks = false
+): void {
   const fur = '#e8954a';
   const dark = '#c26d2b';
   const pale = '#fff0d6';
@@ -334,7 +414,17 @@ function cat(c: Ctx, k: Cat, time: number): void {
   c.translate(k.x, k.y);
   c.scale(1.25, 1.25);
   c.lineCap = 'round';
-  const head = (awake: boolean): void => {
+  // Things are drawn for a face that is upright; this one looks along x.
+  const dress = (draw: () => void): void => {
+    c.save();
+    c.translate(0.15, 0);
+    c.rotate(-Math.PI / 2);
+    c.scale(0.74, 0.74);
+    draw();
+    c.restore();
+  };
+  const head = (awake: boolean, place = LYING): void => {
+    dress(() => neckwear(c, worn, place));
     for (const s of [-1, 1]) {
       c.fillStyle = fur;
       poly(c, -0.35, s * 0.72, 0.5, s * 0.5, -0.45, s * 0.15);
@@ -385,9 +475,26 @@ function cat(c: Ctx, k: Cat, time: number): void {
         c.stroke();
       }
     }
+    dress(() => headwear(c, worn, place));
+  };
+  const snore = (): void => {
+    for (let i = 0; i < 3; i++) {
+      const q = (time * 0.35 + i / 3) % 1;
+      c.globalAlpha = Math.sin(q * Math.PI) * 0.8;
+      label(
+        c,
+        'z',
+        1 + q * 1.1 + Math.sin(q * 6) * 0.15,
+        -0.9 - q * 1.3,
+        0.5 + q * 0.5,
+        INK
+      );
+    }
+    c.globalAlpha = 1;
   };
   const { mood } = k;
-  if (mood !== 'hunts' && mood !== 'returns' && mood !== 'eats') {
+  const wanders = walks && mood === 'sleeps';
+  if (lies(k) && !wanders) {
     const up = mood === 'stirs' || mood === 'peeks';
     const breath = 1 + Math.sin(time * (up ? 9 : 1.8)) * (up ? 0.012 : 0.03);
     c.fillStyle = 'rgba(58, 31, 61, 0.2)';
@@ -417,11 +524,9 @@ function cat(c: Ctx, k: Cat, time: number): void {
       const rise = Math.min(1, k.since / 0.25 + (mood === 'peeks' ? 1 : 0));
       const big = 1 + rise * 0.55;
       c.translate(-0.35 + rise * 0.1, 0.3 - rise * 0.15);
+      // The face goes where the light goes.
       c.rotate(
-        Math.PI / 2 +
-          (mood === 'peeks'
-            ? Math.sin((k.since / PEEK) * TAU) * 0.55
-            : Math.sin(time * 9) * 0.1)
+        mood === 'peeks' ? k.beam : Math.PI / 2 + Math.sin(time * 9) * 0.1
       );
       c.scale(big, big);
       head(mood === 'peeks');
@@ -440,23 +545,16 @@ function cat(c: Ctx, k: Cat, time: number): void {
         2,
         '#d8402f'
       );
-    else
-      for (let i = 0; i < 3; i++) {
-        const q = (time * 0.35 + i / 3) % 1;
-        c.globalAlpha = Math.sin(q * Math.PI) * 0.8;
-        label(
-          c,
-          'z',
-          1 + q * 1.1 + Math.sin(q * 6) * 0.15,
-          -0.9 - q * 1.3,
-          0.5 + q * 0.5,
-          INK
-        );
-      }
+    else snore();
     c.restore();
     return;
   }
-  const run = mood === 'eats' ? 0 : time * (mood === 'hunts' ? 17 : 9);
+  if (wanders) snore();
+  if (mood === 'sniffs')
+    label(c, '?', 0, -2.1 - Math.sin(time * 9) * 0.1, 1.8, '#d8402f');
+  const fast = mood === 'hunts' || mood === 'plays';
+  const stands = mood === 'eats' || (mood === 'sniffs' && k.since > 0);
+  const run = stands ? 0 : time * (fast ? 17 : wanders ? 5 : 9);
   c.rotate(k.turn);
   c.fillStyle = 'rgba(58, 31, 61, 0.2)';
   oval(c, -0.6, 0.14, 1.6, 0.72);
@@ -481,7 +579,23 @@ function cat(c: Ctx, k: Cat, time: number): void {
     [-1.45, -1, Math.PI],
     [-1.45, 1, 0]
   ] as const) {
-    oval(c, x + Math.sin(run + o) * 0.38, s * 0.5, 0.34, 0.2);
+    // Whoever walks in the sleep holds the arms out in front.
+    const arm = wanders && x > 0;
+    if (arm) {
+      c.strokeStyle = fur;
+      c.lineWidth = 0.34;
+      c.beginPath();
+      c.moveTo(0, s * 0.4);
+      c.lineTo(1.7, s * 0.5);
+      c.stroke();
+    }
+    oval(
+      c,
+      arm ? 1.85 : x + Math.sin(run + o) * 0.38,
+      s * 0.5,
+      arm ? 0.28 : 0.34,
+      0.2
+    );
     c.fill();
   }
   c.fillStyle = fur;
@@ -498,10 +612,23 @@ function cat(c: Ctx, k: Cat, time: number): void {
   c.translate(0.6, 0);
   // Munching with its eyes shut.
   if (mood === 'eats') c.scale(1 + Math.sin(time * 18) * 0.07, 1);
-  head(mood !== 'eats');
+  if (mood === 'sniffs' && stands) c.translate(Math.sin(time * 16) * 0.12, 0);
+  head(mood !== 'eats' && !wanders, RUNNING);
   c.restore();
 }
+const lies = (k: Cat): boolean =>
+  k.mood === 'sleeps' ||
+  k.mood === 'stirs' ||
+  k.mood === 'peeks' ||
+  k.mood === 'carried';
 
+/** Something to wear on its way to the cat. */
+interface Flight {
+  thing: number;
+  from: Spot;
+  /** 0 to 1, below zero while it waits for the one before. */
+  at: number;
+}
 interface Bit extends Spot {
   vx: number;
   vy: number;
@@ -518,6 +645,9 @@ export class View {
   private top = 0;
   private head = 0;
   private bits: Bit[] = [];
+  private flights: Flight[] = [];
+  /** Shown with a finger that is lifted instead of a flat hand. */
+  touch = false;
   private time = 0;
   private looks: Cloth = CLOTHS[0]!;
   private night = false;
@@ -541,6 +671,7 @@ export class View {
     this.looks = CLOTHS[n]!;
     this.night = n === 4;
     this.bits = [];
+    this.flights = [];
   }
   /** Place on the blanket under a place on the screen. */
   at(x: number, y: number): Spot {
@@ -561,14 +692,28 @@ export class View {
     }
   }
 
+  /** Sends a thing from the ants to the cat. */
+  dress(thing: number, from: Spot): void {
+    this.flights.push({
+      thing,
+      from: { x: from.x, y: from.y },
+      at: -0.55 * this.flights.length
+    });
+  }
+  /** What the cat wears already, without what is still in the air. */
+  private worn(raid: Raid): number[] {
+    return raid.worn.map(t => (this.flights.some(f => f.thing === t) ? -1 : t));
+  }
+
   private look(raid: Raid): void {
     const u = this.u;
     this.left = W / 2 - this.w / 2 / u;
     const room = (this.h - this.head) / u;
+    // A line of text below the task must not cover any biscuits.
+    const low = -54 / u;
+    const high = H + 0.3 - room;
     const top =
-      room >= H
-        ? -(room - H) / 2
-        : Math.max(-0.3, Math.min(H + 0.3 - room, raid.y - room / 2));
+      high <= low ? high : Math.max(low, Math.min(high, raid.y - room / 2));
     this.top = top - this.head / u;
   }
 
@@ -590,7 +735,9 @@ export class View {
 
     if (!gone && raid.phase !== 'lift') this.crowd(c, raid);
 
-    const soon = raid.flood < WARN;
+    // Where it is dry, and where a hunted thief is safe.
+    const soon =
+      raid.flood < WARN || (raid.cat.mood === 'hunts' && raid.pile.length > 0);
     for (const p of raid.cups) this.shade(c, p, soon);
     if (soon) this.ring(c, NEST, NEST.r + 0.3);
 
@@ -610,16 +757,22 @@ export class View {
       c.restore();
     }
     for (const b of raid.beetles) beetle(c, b, this.time);
+    if (raid.mouse && raid.mouse.mood !== 'gone')
+      mouse(c, raid.mouse, this.time);
     const { mood } = raid.cat;
-    const lying = mood === 'sleeps' || mood === 'stirs' || mood === 'peeks';
-    if (lying) cat(c, raid.cat, this.time);
+    const lying = lies(raid.cat) && mood !== 'carried';
+    const worn = this.worn(raid);
+    if (lying && !raid.level.walks) cat(c, raid.cat, this.time, worn);
     if (raid.phase === 'big') this.hint(c);
-    this.stare(c, raid);
+    this.stare(c, raid, worn);
     if (mood !== 'carried') this.leader(c, raid);
-    if (!lying && mood !== 'carried') cat(c, raid.cat, this.time);
     this.wave(c, raid);
     for (const p of raid.cups) this.cup(c, p, raid);
-    if (mood === 'carried') this.litter(c, raid);
+    // On its feet it steps over the cups; asleep on its feet as well.
+    const upright = mood !== 'carried' && (!lying || raid.level.walks);
+    if (upright) cat(c, raid.cat, this.time, worn, raid.level.walks);
+    if (mood === 'carried') this.litter(c, raid, worn);
+    this.fly(c, raid);
     this.bits = this.bits.filter(b => (b.life -= 0.025) > 0);
     for (const b of this.bits) {
       b.x += b.vx / 60;
@@ -630,10 +783,100 @@ export class View {
       c.fill();
     }
     c.globalAlpha = 1;
-    if (this.night) this.dark(c, raid);
+    if (this.night) {
+      this.dark(c, raid);
+      // The moon shines on the one to look out for.
+      if (upright) cat(c, raid.cat, this.time, worn, raid.level.walks);
+    }
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.pointers(c, raid);
     this.danger(c, raid);
+    this.halt(c, raid);
+  }
+
+  /** What the cat gets sails over to it in a bow. */
+  private fly(c: Ctx, raid: Raid): void {
+    for (const f of this.flights) {
+      f.at += 1 / 75;
+      if (f.at < 0) continue;
+      const q = f.at * f.at * (3 - 2 * f.at);
+      const to = raid.cat;
+      const x = f.from.x + (to.x - f.from.x) * q;
+      const y = f.from.y + (to.y - f.from.y) * q - Math.sin(q * Math.PI) * 3.5;
+      const r = 0.85 + Math.sin(q * Math.PI) * 1.1;
+      c.save();
+      c.translate(x, y);
+      c.fillStyle = 'rgba(255, 250, 240, 0.7)';
+      circle(c, 0, 0, r * 1.45);
+      c.fill();
+      c.rotate(Math.sin(f.at * 9) * 0.2);
+      c.scale(r, r);
+      single(c, f.thing);
+      c.restore();
+      if (f.at >= 1) this.burst(to, ['#ffd36b', '#ee6f8f', '#fff8e4'], 22);
+    }
+    this.flights = this.flights.filter(f => f.at < 1);
+  }
+
+  /** Says without words that nobody should walk now. */
+  private halt(c: Ctx, raid: Raid): void {
+    const k = raid.cat;
+    if (!raid.watched || !raid.moving || raid.dry) return;
+    if (k.mood === 'peeks') {
+      const to = Math.atan2(raid.y - k.y, raid.x - k.x);
+      const off = Math.abs(
+        Math.atan2(Math.sin(to - k.beam), Math.cos(to - k.beam))
+      );
+      if (off > BEAM + 0.35) return;
+    }
+    // Beside the ant, where neither the finger nor the pile is.
+    const { u } = this;
+    const right = raid.x < 4 || (raid.x < W - 4 && Math.cos(raid.turn) < 0);
+    const x = (raid.x - this.left + (right ? 3 : -3)) * u;
+    const y = (raid.y - this.top) * u;
+    const t = this.time;
+    c.save();
+    c.translate(
+      Math.max(40, Math.min(this.w - 40, x)),
+      Math.max(this.head + 40, Math.min(this.h - 40, y))
+    );
+    const beat = 1 + Math.sin(t * 14) * 0.06;
+    c.scale(beat, beat);
+    c.fillStyle = '#fffaf0';
+    circle(c, 0, 0, 33);
+    c.fill();
+    c.fillStyle = '#d8402f';
+    circle(c, 0, 0, 29);
+    c.fill();
+    c.fillStyle = '#fffaf0';
+    if (this.touch) {
+      // A finger goes up from the spot it has pressed.
+      const up = Math.min(1, ((t * 1.4) % 1) * 1.8);
+      c.strokeStyle = `rgba(255, 250, 240, ${1 - up * 0.6})`;
+      c.lineWidth = 3;
+      oval(c, 0, 15, 8 + up * 7, 3.5 + up * 3);
+      c.stroke();
+      c.translate(0, -up * 11);
+      box(c, -10, -17, 21, 18, 7);
+      c.fill();
+      box(c, -10, -9, 8, 24, 4);
+      c.fill();
+      for (const x of [-1, 5]) {
+        box(c, x, -9, 5.5, 13, 2.7);
+        c.fill();
+      }
+    } else {
+      box(c, -11, -3, 22, 19, 8);
+      c.fill();
+      for (const [i, h] of [16, 19, 18, 14].entries()) {
+        box(c, -11 + i * 5.8, -h, 4.6, h + 4, 2.3);
+        c.fill();
+      }
+      c.rotate(-0.7);
+      box(c, -17, -1, 5, 15, 2.5);
+      c.fill();
+    }
+    c.restore();
   }
 
   private meadow(c: Ctx): void {
@@ -742,11 +985,14 @@ export class View {
     c.fill();
     if (soon) this.ring(c, p, CUP + 0.3);
   }
-  private cup(c: Ctx, p: Spot, raid: Raid): void {
+  private cup(c: Ctx, p: Cup, raid: Raid): void {
     const inside = Math.hypot(raid.x - p.x, raid.y - p.y) < CUP + 0.3;
+    // A cup that walks: it wobbles, and somebody looks out from below.
+    const walks = inside && raid.disguised;
     c.save();
     c.translate(p.x, p.y);
-    c.globalAlpha = inside ? 0.35 : 1;
+    if (walks && raid.moving) c.rotate(Math.sin(this.time * 13) * 0.09);
+    c.globalAlpha = walks ? 0.8 : inside ? 0.35 : 1;
     c.fillStyle = 'rgba(58, 31, 61, 0.18)';
     circle(c, 0.14, 0.2, CUP);
     c.fill();
@@ -768,13 +1014,23 @@ export class View {
     c.beginPath();
     c.arc(0, 0, CUP * 0.73, Math.PI * 1.05, Math.PI * 1.45);
     c.stroke();
+    if (walks)
+      for (const s of [-1, 1]) {
+        c.globalAlpha = 1;
+        c.fillStyle = '#fff';
+        circle(c, s * 0.36, CUP * 0.92, 0.3);
+        c.fill();
+        c.fillStyle = INK;
+        circle(c, s * 0.36 + Math.sin(this.time * 4) * 0.09, CUP * 0.92, 0.15);
+        c.fill();
+      }
     c.restore();
   }
 
   private crowd(c: Ctx, raid: Raid): void {
     const t = this.time;
     // They duck as well.
-    const size = raid.watched && !raid.moving ? 0.46 : 0.62;
+    const size = raid.watched && (!raid.moving || raid.disguised) ? 0.46 : 0.62;
     for (let i = Math.min(raid.ants, 45); i >= 1; i--) {
       const k = i * 8;
       const p = raid.trail[k];
@@ -835,7 +1091,23 @@ export class View {
       x += sway * (i + 1) * 1.1;
       y -= 0.94;
     }
-    if (hides) {
+    const { gift } = raid;
+    if (gift > n && n && !raid.watched && raid.cat.mood !== 'hunts') {
+      // So many more, and there is a surprise.
+      c.globalAlpha = 0.75;
+      c.strokeStyle = '#b9792c';
+      c.lineWidth = 0.09;
+      c.setLineDash([0.22, 0.16]);
+      for (let i = n; i < gift - 1; i++) {
+        box(c, x - 0.75, y - 0.5, 1.5, 0.86, 0.14);
+        c.stroke();
+        y -= 0.94;
+      }
+      c.setLineDash([]);
+      c.globalAlpha = 1;
+      c.translate(x, y - 0.1 + Math.sin(t * 5) * 0.08);
+      present(c, 0.62);
+    } else if (hides) {
       // Two eyes look out from below.
       for (const s of [-1, 1]) {
         c.fillStyle = '#fff';
@@ -850,7 +1122,7 @@ export class View {
   }
 
   /** The look of the cat: everything else goes dark. */
-  private stare(c: Ctx, raid: Raid): void {
+  private stare(c: Ctx, raid: Raid, worn: readonly number[]): void {
     const k = raid.cat;
     const on = raid.watched ? (k.mood === 'peeks' ? 1 : 0.45) : 0;
     this.gloom += (on - this.gloom) * 0.12;
@@ -858,21 +1130,23 @@ export class View {
     c.fillStyle = `rgba(42, 24, 64, ${this.gloom * 0.42})`;
     c.fillRect(this.left, this.top, this.w / this.u, this.h / this.u);
     if (k.mood !== 'peeks') return;
-    // The beam swings once over the blanket and rests on the thief.
-    const to = Math.atan2(raid.y - k.y, raid.x - k.x);
-    const swing = Math.sin((k.since / PEEK) * TAU) * 0.5;
+    // Exactly as wide as the rules say, and redder the surer the cat gets.
+    const open = Math.min(1, k.since / GLOW);
+    const sure = Math.min(1, raid.doubt / GRACE);
+    const color = `255, ${Math.round(240 - sure * 130)}, ${Math.round(150 - sure * 90)}`;
     c.save();
     c.translate(k.x, k.y);
-    c.rotate(to + swing);
+    c.rotate(k.beam);
     const g = c.createLinearGradient(0, 0, 24, 0);
-    g.addColorStop(0, `rgba(255, 240, 150, ${0.75 * this.gloom})`);
-    g.addColorStop(1, 'rgba(255, 240, 150, 0.12)');
+    g.addColorStop(0, `rgba(${color}, ${0.8 * open})`);
+    g.addColorStop(1, `rgba(${color}, ${0.34 * open})`);
     c.fillStyle = g;
-    poly(c, 0.8, -0.5, 30, -6.5, 30, 6.5, 0.8, 0.5);
+    const far = 40 * Math.tan(BEAM * open);
+    poly(c, 0, 0, 40, -far, 40, far);
     c.fill();
     c.restore();
-    cushion(c, CUSHION);
-    cat(c, k, this.time);
+    if (Math.hypot(k.x - CUSHION.x, k.y - CUSHION.y) < 0.2) cushion(c, CUSHION);
+    cat(c, k, this.time, worn);
   }
 
   /** Shows where all ants have to go now. */
@@ -895,7 +1169,7 @@ export class View {
   }
 
   /** The sleeping cat on its cushion, on the backs of all ants. */
-  private litter(c: Ctx, raid: Raid): void {
+  private litter(c: Ctx, raid: Raid, worn: readonly number[]): void {
     const t = this.time;
     const up =
       raid.phase === 'lift'
@@ -925,7 +1199,7 @@ export class View {
     c.rotate(goes ? Math.sin(t * 5.5) * 0.05 : 0);
     c.scale(1 + up * 0.1, 1 + up * 0.1);
     cushion(c, { x: 0, y: 0 });
-    cat(c, { ...raid.cat, x: 0, y: 0 }, t);
+    cat(c, { ...raid.cat, x: 0, y: 0 }, t, worn);
     c.restore();
   }
 

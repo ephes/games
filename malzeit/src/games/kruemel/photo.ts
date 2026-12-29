@@ -10,6 +10,7 @@ import {
   poly,
   TAU
 } from '../../core/paint.ts';
+import { FRONT, headwear, neckwear } from './costume.ts';
 
 /** Where the cat wakes up after each blanket, one picture for the album. */
 export const PLACES = [
@@ -25,7 +26,14 @@ const DARK = '#c26d2b';
 const PALE = '#fff0d6';
 
 /** The cat from the front: head and shoulders, its chin at 0, 0. */
-function mops(c: Ctx, x: number, y: number, r: number, face: Face): void {
+function mops(
+  c: Ctx,
+  x: number,
+  y: number,
+  r: number,
+  face: Face,
+  worn: readonly number[]
+): void {
   c.save();
   c.translate(x, y);
   c.scale(r, r);
@@ -35,6 +43,10 @@ function mops(c: Ctx, x: number, y: number, r: number, face: Face): void {
   c.fillStyle = PALE;
   oval(c, 0, 0.95, 0.55, 0.8);
   c.fill();
+  c.save();
+  c.translate(0, -0.55);
+  neckwear(c, worn, FRONT);
+  c.restore();
   for (const s of [-1, 1]) {
     c.fillStyle = FUR;
     poly(c, s * 0.98, -1.75, s * 1.02, -0.5, s * 0.2, -1.35);
@@ -71,6 +83,8 @@ function mops(c: Ctx, x: number, y: number, r: number, face: Face): void {
   c.fillStyle = '#d8605a';
   poly(c, -0.11, -0.42, 0.11, -0.42, 0, -0.29);
   c.fill();
+  c.translate(0, -0.55);
+  headwear(c, worn, FRONT);
   c.restore();
 }
 
@@ -121,7 +135,13 @@ function thieves(c: Ctx, x: number, y: number): void {
 }
 
 /** Fills `w` times `h`; everything is laid out for 16 times 10. */
-export function photo(c: Ctx, w: number, h: number, level: number): void {
+export function photo(
+  c: Ctx,
+  w: number,
+  h: number,
+  level: number,
+  worn: readonly number[] = []
+): void {
   c.save();
   c.beginPath();
   c.rect(0, 0, w, h);
@@ -142,8 +162,8 @@ export function photo(c: Ctx, w: number, h: number, level: number): void {
       const colors = ['#d8402f', '#fffaf0', '#ee6f8f', '#a57abb', '#e58a2f'];
       for (let i = 0; i < 9; i++)
         flower(c, 0.9 + i * 1.8, 5.1 + hash(i) * 1.4, 0.62, colors[i % 5]!);
-      mops(c, 8, 6.3, 2.3, 'staunt');
-      flower(c, 8.5, 1.35, 0.6, '#ee6f8f');
+      mops(c, 8, 6.3, 2.3, 'staunt', worn);
+      if (!(worn[0]! >= 0)) flower(c, 8.5, 1.35, 0.6, '#ee6f8f');
       for (let i = 0; i < 6; i++)
         flower(c, 1.2 + i * 2, 7.6 + hash(i + 20) * 0.8, 0.8, colors[i % 5]!);
       thieves(c, 13.3, 8.3);
@@ -161,7 +181,7 @@ export function photo(c: Ctx, w: number, h: number, level: number): void {
       c.fill();
       c.fillStyle = '#fffaf0';
       for (const x of [4.6, 7.2, 9.8]) c.fillRect(x, 6.9, 1.2, 1.9);
-      mops(c, 8, 5.7, 2.1, 'staunt');
+      mops(c, 8, 5.7, 2.1, 'staunt', worn);
       c.fillStyle = '#d8402f';
       box(c, 3.2, 7.7, 9.6, 1.1, 0.5);
       c.fill();
@@ -194,7 +214,7 @@ export function photo(c: Ctx, w: number, h: number, level: number): void {
         circle(c, side + hash(i) * 4, hash(i + 40) * 8, 0.5 + hash(i + 80));
         c.fill();
       }
-      mops(c, 8, 5.7, 2.2, 'staunt');
+      mops(c, 8, 5.7, 2.2, 'staunt', worn);
       c.fillStyle = '#9a6b3c';
       c.beginPath();
       c.moveTo(3.6, 6.2);
@@ -245,13 +265,7 @@ export function photo(c: Ctx, w: number, h: number, level: number): void {
         poly(c, x - 0.5, y, x + 0.5, y, x, y + 1.1);
         c.fill();
       }
-      mops(c, 8, 5.6, 2.1, 'staunt');
-      c.fillStyle = '#5b9cb0';
-      poly(c, 6.9, 2.75, 9.1, 2.75, 8, 0.4);
-      c.fill();
-      c.fillStyle = '#ffd36b';
-      circle(c, 8, 0.45, 0.38);
-      c.fill();
+      mops(c, 8, 5.6, 2.1, 'staunt', worn);
       c.fillStyle = '#f6dfb0';
       box(c, 3.2, 7.2, 9.6, 3.2, 0.3);
       c.fill();
@@ -288,7 +302,7 @@ export function photo(c: Ctx, w: number, h: number, level: number): void {
       c.fillStyle = '#efe3b4';
       circle(c, 8, 18, 10.6);
       c.fill();
-      mops(c, 8, 6, 2.1, 'staunt');
+      mops(c, 8, 6, 2.1, 'staunt', worn);
       c.fillStyle = '#efe3b4';
       oval(c, 8, 9.9, 6, 2.1);
       c.fill();

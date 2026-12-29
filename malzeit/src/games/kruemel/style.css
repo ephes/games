@@ -17,6 +17,20 @@
   font-size: 40px;
   line-height: 1;
 }
+.sums .star {
+  color: #e39a12;
+}
+.rail {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.rail canvas {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #fbeed6;
+}
 .photo {
   display: block;
   width: 100%;
