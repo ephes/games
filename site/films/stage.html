@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="de">
+  <meta charset="utf-8" />
+  <style>
+    @font-face {
+      font-family: Fraunces;
+      src: url('/__schrift/Fraunces.woff2');
+      font-weight: 400 700;
+    }
+    @font-face {
+      font-family: Grenze;
+      src: url('/__schrift/GrenzeGotisch.woff2');
+      font-weight: 400 900;
+    }
+    @font-face {
+      font-family: Pixelify;
+      src: url('/__schrift/PixelifySans-Bold.ttf');
+      font-weight: 700;
+    }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+    }
+    body {
+      width: 1280px;
+      height: 800px;
+      overflow: hidden;
+      background: var(--nacht);
+      color: var(--hell);
+      font:
+        600 42px/1.15 Fraunces,
+        serif;
+    }
+    body.lampenfieber {
+      --nacht: #1b1440;
+      --hell: #f6ead2;
+      --licht: #ffc56b;
+      --titel: Grenze;
+    }
+    body.nexnex {
+      --nacht: #0b0d1e;
+      --hell: #dbe4ff;
+      --licht: #78ffe8;
+      --titel: Pixelify;
+    }
+    #rahmen {
+      position: absolute;
+      inset: 0 0 80px;
+      overflow: hidden;
+    }
+    iframe {
+      border: 0;
+      width: 1280px;
+      height: 720px;
+      transform-origin: 0 0;
+    }
+    #text {
+      position: absolute;
+      inset: 720px 0 0;
+      border-top: 4px solid var(--licht);
+      background: var(--nacht);
+      display: grid;
+      place-items: center;
+      text-align: center;
+    }
+    #text p {
+      grid-area: 1/1;
+      white-space: nowrap;
+    }
+    #text b {
+      color: var(--licht);
+    }
+    #lage {
+      position: absolute;
+      inset: 0 0 80px;
+      pointer-events: none;
+    }
+    #lage > * {
+      position: absolute;
+    }
+    .titel {
+      inset: 0;
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      gap: 14px;
+      text-align: center;
+      background: color-mix(in srgb, var(--nacht) 72%, transparent);
+    }
+    .titel h1 {
+      font: 700 168px/1 var(--titel);
+      color: var(--licht);
+    }
+    .titel p {
+      font-size: 50px;
+    }
+    .knopf {
+      right: 44px;
+      bottom: 40px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 34px;
+      text-shadow: 0 2px 10px var(--nacht);
+    }
+    .knopf kbd {
+      min-width: 76px;
+      padding: 14px 20px 18px;
+      border-radius: 14px;
+      background: var(--hell);
+      box-shadow: inset 0 -8px #0003;
+      color: var(--nacht);
+      font: inherit;
+      font-weight: 700;
+      text-align: center;
+      text-shadow: none;
+    }
+  </style>
+  <body>
+    <div id="rahmen"><iframe name="spiel:1"></iframe></div>
+    <div id="text"></div>
+    <div id="lage"></div>
+    <script>
+      const B = (window.B = { t: 0, teile: [], ist: { g: 1, x: 640, y: 360 } });
+      const klemme = x => Math.min(1, Math.max(0, x)),
+        raus = x => 1 - (1 - klemme(x)) ** 4;
+      /** art: 'auf' gleitet hoch, 'blende' nur sichtbar, 'hart' sofort; bis in Filmsekunden. */
+      B.neu = (html, klasse, art, bis, ort = 'lage') => {
+        const e = document.createElement(ort === 'text' ? 'p' : 'div');
+        e.className = klasse;
+        e.innerHTML = html;
+        document.getElementById(ort).append(e);
+        const id = B.teile.push({ e, art, von: B.t, bis: bis ?? Infinity }) - 1;
+        B.zeig(B.t);
+        return id;
+      };
+      B.weg = id => {
+        const x = B.teile[id];
+        if (x) x.bis = Math.min(x.bis, B.t);
+      };
+      const weich = a => (a < 0.5 ? 4 * a ** 3 : 1 - (2 - 2 * a) ** 3 / 2);
+      B.zeig = t => {
+        B.t = t;
+        for (const x of B.teile) {
+          if (!x.e.isConnected) continue;
+          const an = x.art === 'hart' ? 1 : raus((t - x.von) / 0.35 + 0.02),
+            ab = klemme((t - x.bis) / 0.2);
+          if (ab >= 1) {
+            x.e.remove();
+            continue;
+          }
+          x.e.style.opacity = Math.min(an, 1 - ab);
+          if (x.art === 'auf')
+            x.e.style.transform = `translateY(${(1 - an) * 30}px)`;
+        }
+        const z = B.zoom;
+        if (z) {
+          const a = weich(klemme((t - z.von) / z.dauer)),
+            mix = k => z.a[k] + (z.b[k] - z.a[k]) * a;
+          B.ist = { g: mix('g'), x: mix('x'), y: mix('y') };
+        }
+        // Der Punkt kommt in die Mitte, aber nie über den Rand des Spiels hinaus.
+        const { g, x, y } = B.ist,
+          links = Math.min(0, Math.max(1280 - 1280 * g, 640 - x * g)),
+          oben = Math.min(0, Math.max(720 - 720 * g, 360 - y * g));
+        document.querySelector('iframe').style.transform =
+          `translate(${links}px, ${oben}px) scale(${g})`;
+      };
+    </script>
+  </body>
+</html>

@@ -24,8 +24,11 @@ so an older page can be brought back from there.
 3. Add an `<article>` in `page/index.html` in the game's own look: what it is, how it
    is played, what it needs, a picture and a link. Pictures go to
    `page/shots/`. A film is optional: `page/films/<name>.mp4`
-   (H.264 and AAC, 720 x 1280, under 9 MB) with a picture `<name>.jpg`, and a
-   button with `data-film="<name>"`. It loads only when someone wants to see it.
+   (H.264 and AAC, under 9 MB) with a picture `<name>.jpg`, and a button with
+   `data-film="<name>"`. It is 720 x 1280, or 1280 x 800 with `data-wide` on the
+   button. It loads only when someone wants to see it. How the films are made:
+   [films/README.md](films/README.md) and
+   [../malzeit/films/README.md](../malzeit/films/README.md).
 
 A game goes public only after its owner has played it and said so.
 

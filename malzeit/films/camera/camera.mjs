@@ -25,7 +25,8 @@ const dauer = f =>
   ]).toString();
 
 let mund, antwort;
-async function stimme(text, tempo) {
+/** Spricht einen Satz oder nimmt den schon gesprochenen. */
+export async function stimme(text, tempo) {
   const aus = path.join(
     out,
     'voice',
@@ -51,6 +52,80 @@ async function stimme(text, tempo) {
     await p;
   }
   return { aus, s: dauer(aus) };
+}
+
+/** Bild, Spielton, Musik und gesprochene Sätze zu einem Film; unter der Stimme wird das Spiel leiser. */
+export function mische({
+  roh,
+  tonDatei,
+  musikDatei,
+  worte,
+  lang,
+  aus,
+  effekte = 1,
+  musik = 0.8,
+  sprache = 1.6
+}) {
+  const ein = ['-f', 's16le', '-ar', '48000', '-ac', '2'];
+  const stimmen = worte.flatMap(w => ['-i', w.aus]);
+  const filter = [
+    `[1:a]volume=${effekte}[e]`,
+    `[2:a]volume=${musik}[m]`,
+    '[e][m]amix=2:normalize=0[spiel]',
+    ...worte.map(
+      (w, i) =>
+        `[${i + 3}:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${Math.round(w.t * 1000)}:all=1[s${i}]`
+    ),
+    ...(worte.length
+      ? [
+          `${worte.map((_, i) => `[s${i}]`).join('')}amix=${worte.length}:normalize=0,apad=whole_dur=${lang},volume=${sprache},asplit[s][k]`,
+          '[spiel][k]sidechaincompress=threshold=0.02:ratio=5:attack=40:release=350[d]',
+          '[d][s]amix=2:normalize=0[x]'
+        ]
+      : ['[spiel]anull[x]']),
+    `[x]loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000,afade=t=out:st=${Math.max(0, lang - 0.8)}:d=0.8[a]`
+  ].join(';');
+  execFileSync(
+    'ffmpeg',
+    [
+      '-v',
+      'error',
+      '-y',
+      '-i',
+      roh,
+      ...ein,
+      '-i',
+      tonDatei,
+      ...ein,
+      '-i',
+      musikDatei,
+      ...stimmen,
+      '-filter_complex',
+      filter,
+      '-map',
+      '0:v',
+      '-map',
+      '[a]',
+      '-c:v',
+      'copy',
+      '-c:a',
+      'aac',
+      '-b:a',
+      '160k',
+      '-t',
+      String(lang),
+      '-movflags',
+      '+faststart',
+      aus
+    ],
+    { stdio: 'inherit' }
+  );
+}
+
+/** Nach dem letzten Satz, sonst läuft die Stimme weiter. */
+export function schweig() {
+  mund?.stdin.end();
+  mund = null;
 }
 
 /**
@@ -478,67 +553,13 @@ export async function film(o, drehbuch) {
       return K.wav();
     }, lang);
     fs.writeFileSync(musikDatei, Buffer.from(musik, 'base64'));
-    const ein = ['-f', 's16le', '-ar', '48000', '-ac', '2'];
-    const stimmen = worte.flatMap(w => ['-i', w.aus]);
-    const filter = [
-      `[1:a]volume=${o.effekte ?? 1}[e]`,
-      `[2:a]volume=${o.musik ?? 0.8}[m]`,
-      '[e][m]amix=2:normalize=0[spiel]',
-      ...worte.map(
-        (w, i) =>
-          `[${i + 3}:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${Math.round(w.t * 1000)}:all=1[s${i}]`
-      ),
-      ...(worte.length
-        ? [
-            `${worte.map((_, i) => `[s${i}]`).join('')}amix=${worte.length}:normalize=0,apad=whole_dur=${lang},volume=${o.sprache ?? 1.6},asplit[s][k]`,
-            '[spiel][k]sidechaincompress=threshold=0.02:ratio=5:attack=40:release=350[d]',
-            '[d][s]amix=2:normalize=0[x]'
-          ]
-        : ['[spiel]anull[x]']),
-      `[x]loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000,afade=t=out:st=${Math.max(0, lang - 0.8)}:d=0.8[a]`
-    ].join(';');
-    execFileSync(
-      'ffmpeg',
-      [
-        '-v',
-        'error',
-        '-y',
-        '-i',
-        roh,
-        ...ein,
-        '-i',
-        tonDatei,
-        ...ein,
-        '-i',
-        musikDatei,
-        ...stimmen,
-        '-filter_complex',
-        filter,
-        '-map',
-        '0:v',
-        '-map',
-        '[a]',
-        '-c:v',
-        'copy',
-        '-c:a',
-        'aac',
-        '-b:a',
-        '160k',
-        '-t',
-        String(lang),
-        '-movflags',
-        '+faststart',
-        aus
-      ],
-      { stdio: 'inherit' }
-    );
+    mische({ roh, tonDatei, musikDatei, worte, lang, aus, ...o });
     for (const d of [roh, tonDatei, musikDatei]) fs.rmSync(d);
     console.log(
       `${aus}: ${lang.toFixed(1)} s, ${(fs.statSync(aus).size / 1e6).toFixed(1)} MB`
     );
   } finally {
-    mund?.stdin.end();
-    mund = null;
+    schweig();
     await browser.close();
     await vite.close();
   }
