@@ -225,7 +225,7 @@ dd {
 
 .malzeit ul {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: clamp(10px, 1.6vw, 20px);
   padding: clamp(16px, 3vw, 36px);
   list-style: none;
@@ -443,6 +443,12 @@ footer a {
   display: inline-block;
   padding: 6px 0;
   margin-right: 20px;
+}
+
+@media (max-width: 1000px) {
+  .malzeit ul {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 760px) {

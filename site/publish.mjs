@@ -24,7 +24,15 @@ const GAMES = [
   {
     name: 'malzeit',
     from: 'malzeit',
-    start: ['', '#kloss', '#garten', '#popcorn', '#kruemel', '#eieruhr'],
+    start: [
+      '',
+      '#kloss',
+      '#garten',
+      '#popcorn',
+      '#kruemel',
+      '#eieruhr',
+      '#walfang'
+    ],
     // An unknown name after the # opens the overview of Malzeit! instead.
     ready: () =>
       !!document.querySelector(location.hash ? '#app.game canvas' : 'button')

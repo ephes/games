@@ -5,7 +5,7 @@ Browser and desktop games. The public ones can be played at
 
 | Folder                         | Game                                                    | Made with     | Public |
 | ------------------------------ | ------------------------------------------------------- | ------------- | ------ |
-| [malzeit](malzeit)             | Malzeit!, five games for multiplication tables (German) | TypeScript    | yes    |
+| [malzeit](malzeit)             | Malzeit!, six games for multiplication tables (German)  | TypeScript    | yes    |
 | [platformer_js](platformer_js) | Lampenfieber, a platform game about a candle            | TypeScript    | yes    |
 | [nexnex](nexnex)               | NexNex, a platform game about trading places with light | Rust and Bevy | yes    |
 | [breakout](breakout)           | Breakout, a small exercise                              | Rust and Bevy | no     |
