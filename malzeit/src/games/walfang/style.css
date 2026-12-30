@@ -1,0 +1,179 @@
+.walfang .coins::before,
+.walfang .oil::before,
+.cost::before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  margin-right: 7px;
+  border: 2px solid #c98a1e;
+  border-radius: 50%;
+  background: #ffc83d;
+}
+.walfang .oil::before {
+  height: 18px;
+  border-color: var(--tinte);
+  border-width: 3px 1px;
+  border-radius: 5px;
+  background: #b8763a;
+}
+.walfang .question {
+  font-size: clamp(38px, min(11vw, 11vh), 72px);
+}
+.age {
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--butter);
+  font-size: 15px;
+}
+.deck {
+  position: absolute;
+  right: calc(14px + var(--rechts));
+  bottom: calc(14px + var(--unten));
+  left: calc(14px + var(--links));
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+.deck .act {
+  width: min(100%, 340px);
+}
+.harbour {
+  border: 0;
+  background: var(--milch);
+}
+.shelf {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+.goods {
+  display: grid;
+  flex: 1 1 86px;
+  justify-items: center;
+  max-width: 170px;
+  min-height: 92px;
+  padding: 8px 4px 10px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--milch);
+  line-height: 1.25;
+}
+.goods small {
+  font-size: 14px;
+}
+.goods:disabled {
+  color: var(--leise);
+  background: #e9dcc6;
+  cursor: default;
+}
+.goods.has {
+  color: var(--tinte);
+  background: #dff2b4;
+}
+.goods.new:not(:disabled) {
+  background: var(--butter);
+}
+.cost {
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+}
+/* Many cards: beside each other on small screens, to be pushed sideways. */
+.shelf.many {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(2, auto);
+  grid-auto-columns: 152px;
+  justify-content: safe center;
+  overflow-x: auto;
+  touch-action: pan-x;
+  pointer-events: auto;
+  scrollbar-width: thin;
+}
+.shelf.many .goods {
+  max-width: none;
+}
+.tabs {
+  border-radius: 22px;
+  background: var(--milch);
+}
+.tabs button {
+  border-width: 2px 0;
+}
+.tabs button:first-child {
+  border-width: 2px 0 2px 2px;
+}
+.tabs button:last-child {
+  border-width: 2px 2px 2px 0;
+}
+@media (max-width: 600px) {
+  .tabs button {
+    padding: 0 13px;
+  }
+  .rate {
+    display: none;
+  }
+}
+.gain {
+  color: var(--dill);
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: #dff2b4;
+  font-weight: 700;
+  opacity: 0;
+}
+.gain.show {
+  opacity: 1;
+}
+@media (max-width: 480px) {
+  .gain {
+    position: absolute;
+    top: calc(54px + var(--oben));
+  }
+  .shelf.many {
+    grid-auto-columns: 128px;
+  }
+  .goods {
+    font-size: 15px;
+  }
+  .goods small {
+    font-size: 13px;
+  }
+}
+@media (max-height: 560px) {
+  /* The task needs the room. */
+  .hud:has(.question.show) .gain {
+    display: none;
+  }
+  .shelf.many {
+    grid-template-rows: auto;
+  }
+  .tabs button {
+    min-height: 36px;
+  }
+  .deck {
+    gap: 6px;
+    bottom: calc(8px + var(--unten));
+  }
+  .deck .act {
+    min-height: 46px;
+    font-size: 21px;
+  }
+  .goods {
+    min-height: 68px;
+    padding: 4px 4px 5px;
+  }
+}
+/* Sideways the note stands beside the task, not over the whales. */
+@media (max-height: 560px) and (min-width: 540px) {
+  .walfang .note {
+    position: absolute;
+    top: 62px;
+    left: calc(14px + var(--links));
+    max-width: 30%;
+    margin: 0;
+    font-size: 16px;
+  }
+}
