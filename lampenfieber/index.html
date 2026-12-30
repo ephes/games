@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0b0a1c" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <meta
+      name="description"
+      content="Lampenfieber: a small candle, a dark lighthouse and a flame you can throw."
+    />
+    <link rel="icon" href="./bundle/icon-Bn8c2pgP.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./bundle/icon-180-BtpPeZ17.png" />
+    <title>Lampenfieber</title>
+    <script type="module" crossorigin src="./bundle/index-CWGVZKJ4.js"></script>
+    <link rel="stylesheet" crossorigin href="./bundle/index-DaoLBGE6.css">
+  </head>
+  <body>
+    <main id="game">
+      <div id="view">
+        <canvas id="canvas"></canvas>
+        <div id="hud" hidden>
+          <div id="wax" role="img"></div>
+          <div id="found">
+            <span id="flies"></span>
+            <span id="sparks"></span>
+            <button id="pause" type="button" aria-label="Pause">
+              <i></i><i></i>
+            </button>
+          </div>
+        </div>
+        <p id="hint" role="status"></p>
+        <div id="card" aria-live="polite"></div>
+      </div>
+      <div id="touch" hidden>
+        <div data-touch="stick"><i></i></div>
+        <div data-touch="flame"><b></b></div>
+        <div data-touch="jump"><b></b></div>
+      </div>
+    </main>
+    <section id="screen"></section>
+  </body>
+</html>

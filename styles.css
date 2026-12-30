@@ -5,6 +5,20 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: 'Grenze Gotisch';
+  src: url(./GrenzeGotisch.woff2) format('woff2');
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Pixelify Sans';
+  src: url(./PixelifySans-Bold.ttf) format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
+
 :root {
   --sky: #d2e8f3;
   --ink: #1d2b4f;
@@ -261,6 +275,105 @@ h3 {
   text-wrap: pretty;
 }
 
+/* Lampenfieber and NexNex: two games that play at night. */
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 32px;
+}
+
+.night {
+  display: flex;
+  flex-direction: column;
+  background: var(--night);
+  color: var(--text);
+}
+
+.view {
+  display: block;
+  overflow: hidden;
+}
+
+.view img {
+  display: block;
+  width: 100%;
+  height: auto;
+  transition: scale 0.3s;
+}
+
+.view:hover img {
+  scale: 1.03;
+}
+
+.about {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: start;
+  padding: clamp(16px, 2.4vw, 28px);
+}
+
+.about h2 {
+  color: var(--light);
+}
+
+.about p {
+  margin: 10px 0 20px;
+  font-size: 18px;
+  text-wrap: pretty;
+}
+
+.night .play {
+  background: var(--light);
+  color: var(--night);
+}
+
+.night .play:hover {
+  background: #fff;
+}
+
+.night a:focus-visible {
+  outline-color: #fff;
+  outline-offset: -6px;
+}
+
+.about dl {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  margin-top: auto;
+  padding-top: 24px;
+  font-size: 16px;
+}
+
+.about dl div {
+  display: grid;
+  grid-template-columns: 6em minmax(0, 1fr);
+}
+
+.lampenfieber {
+  --night: #1b1440;
+  --text: #f6ead2;
+  --light: #ffc56b;
+}
+
+.lampenfieber h2 {
+  font-family: 'Grenze Gotisch', Fraunces, serif;
+  font-size: clamp(44px, 5vw, 60px);
+  line-height: 0.95;
+}
+
+.nexnex {
+  --night: #0b0d1e;
+  --text: #dbe4ff;
+  --light: #78ffe8;
+}
+
+.nexnex h2 {
+  font-family: 'Pixelify Sans', ui-monospace, monospace;
+  font-size: clamp(42px, 4.8vw, 56px);
+}
+
 button {
   min-height: 44px;
   border: 3px solid currentColor;
@@ -416,7 +529,12 @@ footer a {
     animation: none;
   }
 
-  .malzeit img {
+  .malzeit img,
+  .view img {
     transition: none;
+  }
+
+  .view:hover img {
+    scale: none;
   }
 }
