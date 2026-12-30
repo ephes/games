@@ -43,5 +43,5 @@ In development builds `window.game` gives access to the running game:
 
 ## Publishing
 
-The public page is built by [site/publish.mjs](../site/README.md). This game is
-not on it yet; a push does not change the public version.
+The public page is built by [site/publish.mjs](../site/README.md). A push
+to `main` does not change the public version.

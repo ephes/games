@@ -13,18 +13,40 @@ import {
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, extname, join } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** Games that may be public. `start` lists what has to run after loading. */
+/**
+ * Games that may be public. `from` is the folder in this repository, `start`
+ * lists what has to run after loading, `ready` tells in the browser that it does.
+ */
 const GAMES = [
   {
     name: 'malzeit',
-    start: ['', '#kloss', '#garten', '#popcorn', '#kruemel', '#eieruhr']
+    from: 'malzeit',
+    start: ['', '#kloss', '#garten', '#popcorn', '#kruemel', '#eieruhr'],
+    // An unknown name after the # opens the overview of Malzeit! instead.
+    ready: () =>
+      !!document.querySelector(location.hash ? '#app.game canvas' : 'button')
+  },
+  {
+    name: 'lampenfieber',
+    from: 'platformer_js',
+    start: [''],
+    ready: () => !!document.querySelector('.menu button')
+  },
+  {
+    name: 'nexnex',
+    from: 'nexnex',
+    build: ['./web/build.sh'],
+    // Needs Rust and minutes, so an unchanged one is taken from the live page.
+    reuse: true,
+    start: [''],
+    ready: () => document.querySelector('#wait')?.hidden === true
   }
 ];
-/** Folders that are not built any more and stay as they were published. */
-const KEEP = ['platformer'];
+/** Old addresses and where they lead now, see page/. */
+const MOVED = { 'platformer/': 'lampenfieber/' };
 const LIVE = 'https://ephes.github.io/games/';
 const BRANCH = 'gh-pages';
 
@@ -62,19 +84,40 @@ rmSync(dist, { recursive: true, force: true });
 for (const file of git('ls-files', 'site/page').split('\n')) {
   cpSync(join(root, file), join(dist, file.slice('site/page/'.length)));
 }
-cpSync(
-  join(root, 'malzeit/assets/fonts/Fraunces.woff2'),
-  join(dist, 'Fraunces.woff2')
-);
-for (const { name } of GAMES) {
-  run('npm', ['run', 'build'], {
-    cwd: join(root, name),
+for (const font of [
+  'malzeit/assets/fonts/Fraunces.woff2',
+  'platformer_js/assets/fonts/GrenzeGotisch.woff2',
+  'nexnex/assets/fonts/PixelifySans-Bold.ttf'
+]) {
+  cpSync(join(root, font), join(dist, basename(font)));
+}
+const works = (...args) => {
+  try {
+    run('git', args, { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+};
+const last = git('show', `${parent}:version.txt`);
+for (const { name, from, build, reuse } of GAMES) {
+  if (
+    reuse &&
+    works('cat-file', '-e', `${parent}:${name}/index.html`) &&
+    works('diff', '--quiet', last, '--', from)
+  ) {
+    const old = run('git', ['archive', parent, name], { encoding: 'buffer' });
+    execFileSync('tar', ['-x', '-C', dist], { input: old });
+    console.log(`${name}: unchanged, taken from the live page.`);
+    continue;
+  }
+  const [cmd, ...args] = build ?? ['npm', 'run', 'build'];
+  run(cmd, args, {
+    cwd: join(root, from),
     stdio: ['ignore', 'ignore', 'inherit']
   });
-  cpSync(join(root, name, 'dist'), join(dist, name), { recursive: true });
+  cpSync(join(root, from, 'dist'), join(dist, name), { recursive: true });
 }
-const old = run('git', ['archive', parent, ...KEEP], { encoding: 'buffer' });
-execFileSync('tar', ['-x', '-C', dist], { input: old });
 writeFileSync(join(dist, '.nojekyll'), '');
 writeFileSync(join(dist, 'version.txt'), `${source}\n`);
 
@@ -87,6 +130,7 @@ const TYPES = {
   '.jpg': 'image/jpeg',
   '.mp4': 'video/mp4',
   '.png': 'image/png',
+  '.ttf': 'font/ttf',
   '.woff2': 'font/woff2',
   '.wasm': 'application/wasm'
 };
@@ -114,7 +158,7 @@ const browser = await chromium.launch();
 
 async function check(base) {
   const wrong = [];
-  const visit = async (path, look, width = 1280) => {
+  const visit = async (path, { ready, look }, width = 1280) => {
     const context = await browser.newContext({
       viewport: { width, height: 800 }
     });
@@ -130,8 +174,15 @@ async function check(base) {
       r => r.status() >= 400 && wrong.push(`${at}: ${r.status()} ${r.url()}`)
     );
     await page.goto(base + path, { waitUntil: 'networkidle' });
-    const result = await page.evaluate(look);
+    if (ready)
+      await page
+        .waitForFunction(ready, null, { timeout: 60_000 })
+        .catch(() => wrong.push(`${at}: does not start`));
+    const result = look && (await page.evaluate(look));
     if (result) wrong.push(`${at}: ${result}`);
+    const target = MOVED[path];
+    if (target && page.url() !== base + target)
+      wrong.push(`${at}: leads to ${page.url()}`);
     await context.close();
   };
   const links = [];
@@ -164,15 +215,14 @@ async function check(base) {
   for (const l of links)
     if (!starts.includes(l))
       wrong.push(`overview: link to ${l}, which is not checked`);
-  const drawn = () =>
-    document.querySelector('canvas, button') ? '' : 'nothing to play';
-  // An unknown name after the # opens the overview of Malzeit! instead.
-  const opened = () =>
-    document.querySelector('#app.game canvas') ? '' : 'the game did not open';
   await Promise.all([
-    ...[320, 390, 768, 1280].map(w => visit('', overview, w)),
-    ...starts.map(s => visit(s, s.includes('#') ? opened : drawn, 390)),
-    ...KEEP.map(k => visit(`${k}/`, drawn))
+    ...[320, 390, 768, 1280].map(w => visit('', { look: overview }, w)),
+    ...GAMES.flatMap(g => g.start.map(s => visit(`${g.name}/${s}`, g, 390))),
+    ...Object.entries(MOVED).map(([old, now]) =>
+      visit(old, {
+        ready: GAMES.find(g => `${g.name}/` === now).ready
+      })
+    )
   ]);
   return wrong;
 }

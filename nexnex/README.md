@@ -6,6 +6,8 @@ last fight, 24 stars, in German and English.
 
 ![Six scenes from the game](docs/screenshots.jpg)
 
+Play it in the browser at <https://ephes.github.io/games/nexnex/>.
+
 The idea and the rules are in [docs/concept.md](docs/concept.md), where the
 pictures and sounds come from in [CREDITS.md](CREDITS.md).
 
