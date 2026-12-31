@@ -241,6 +241,14 @@
               Leuchtturm.
             </p>
             <a class="play" href="./lampenfieber/">Lampenfieber spielen</a>
+            <button
+              type="button"
+              data-film="lampenfieber"
+              data-wide
+              aria-label="Film zu Lampenfieber ansehen"
+            >
+              Film, 49 Sekunden
+            </button>
             <dl>
               <div>
                 <dt>Umfang</dt>
@@ -275,6 +283,14 @@
               kommst du über Abgründe, durch Glas und an Gegnern vorbei.
             </p>
             <a class="play" href="./nexnex/">NexNex spielen</a>
+            <button
+              type="button"
+              data-film="nexnex"
+              data-wide
+              aria-label="Film zu NexNex ansehen"
+            >
+              Film, 37 Sekunden
+            </button>
             <dl>
               <div>
                 <dt>Umfang</dt>
@@ -326,6 +342,7 @@
       for (const button of document.querySelectorAll('[data-film]')) {
         button.addEventListener('click', () => {
           const film = `./films/${button.dataset.film}`;
+          dialog.classList.toggle('wide', 'wide' in button.dataset);
           video.poster = `${film}.jpg`;
           video.src = `${film}.mp4`;
           dialog.showModal();
