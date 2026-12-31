@@ -1,7 +1,12 @@
 import { webfilm, startbild } from './camera/film.mjs';
 // Beginnt wie bei einem neuen Kind: kein Rekord, kein Küken, kein Tier.
 await webfilm(
-  { spiel: 'eieruhr', seed: 11, save: { rows: [2, 5, 10], upTo: 10 } },
+  {
+    spiel: 'eieruhr',
+    stimme: 'erzaehlerin',
+    seed: 11,
+    save: { rows: [2, 5, 10], upTo: 10 }
+  },
   async f => {
     const soll = () => f.js(() => eieruhr.quiz().task.result);
     const tippe = async zahl => {
@@ -62,7 +67,7 @@ await webfilm(
 
     const t = await f.titel('Eieruhr', 'Rechnen, bis es klingelt.');
     await f.text('');
-    await f.sag('Das ist die Eier Uhr. Rechnen, bis es klingelt!', null);
+    await f.sag('Das ist die Eieruhr. Rechnen, bis es klingelt!', null);
     await f.satz();
     await f.weg(t);
 

@@ -5,13 +5,11 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
-import { homedir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 const hier = path.dirname(fileURLToPath(import.meta.url)),
   FPS = 60;
 const repo = path.resolve(hier, '../..'),
   out = path.resolve(hier, '../out');
-const voxhelm = process.env.VOXHELM ?? path.join(homedir(), 'projects/voxhelm');
 const lies = f => fs.readFileSync(path.join(hier, f), 'utf8');
 const dauer = f =>
   +execFileSync('ffprobe', [
@@ -24,31 +22,45 @@ const dauer = f =>
     f
   ]).toString();
 
+const fassung = [
+  'voice.py',
+  'voices/erzaehler.wav',
+  'voices/erzaehlerin.wav'
+].map(f => fs.readFileSync(path.join(hier, f)));
 let mund, antwort;
-/** Spricht einen Satz oder nimmt den schon gesprochenen. */
-export async function stimme(text, tempo) {
+/** Spricht einen Satz oder nimmt den schon gesprochenen. wer: 'erzaehler' oder 'erzaehlerin'; welcher Versuch gilt, steht in voices/takes.json. */
+export async function stimme(text, wer) {
+  const versuch = JSON.parse(lies('voices/takes.json'))[wer][text] ?? 0,
+    h = createHash('sha1');
+  for (const x of fassung) h.update(x);
   const aus = path.join(
     out,
     'voice',
-    createHash('sha1')
-      .update(tempo + text)
+    h
+      .update(wer + versuch + text)
       .digest('hex')
       .slice(0, 16) + '.wav'
   );
+  if (process.env.SAETZE)
+    fs.appendFileSync(process.env.SAETZE, JSON.stringify({ wer, text }) + '\n');
   if (!fs.existsSync(aus)) {
     fs.mkdirSync(path.dirname(aus), { recursive: true });
     if (!mund) {
       mund = spawn(
-        path.join(voxhelm, '.venv/bin/python'),
-        [path.join(hier, 'voice.py'), voxhelm],
-        { stdio: ['pipe', 'pipe', 'inherit'] }
+        'uv',
+        ['run', '-q', '--script', path.join(hier, 'voice.py')],
+        {
+          stdio: ['pipe', 'pipe', 'inherit'],
+          env: { ...process.env, HF_HUB_DISABLE_PROGRESS_BARS: '1' }
+        }
       );
       readline
         .createInterface({ input: mund.stdout })
-        .on('line', z => z.startsWith('FERTIG') && antwort());
+        .on('line', z => z.startsWith('FERTIG') && antwort.gut());
+      mund.on('close', c => c && antwort?.schlecht(new Error('voice.py')));
     }
-    const p = new Promise(r => (antwort = r));
-    mund.stdin.write(JSON.stringify({ text, tempo, aus }) + '\n');
+    const p = new Promise((gut, schlecht) => (antwort = { gut, schlecht }));
+    mund.stdin.write(JSON.stringify({ text, wer, versuch, aus }) + '\n');
     await p;
   }
   return { aus, s: dauer(aus) };
@@ -129,7 +141,7 @@ export function schweig() {
 }
 
 /**
- * o: { spiel, save: {...}, seed, breite, hoehe (Größe des Spiels), bilder: [Sekunden] }
+ * o: { spiel, stimme, save: {...}, seed, breite, hoehe (Größe des Spiels), bilder: [Sekunden] }
  * Aufruf mit --probe: 15 Bilder je Sekunde und halbe Größe; --bilder 3,8.5: nur diese Standbilder.
  */
 export async function film(o, drehbuch) {
@@ -365,13 +377,9 @@ export async function film(o, drehbuch) {
         }
       },
       /** Sprechen und Text unten zeigen. Kehrt sofort zurück, liefert die Dauer; zu Ende filmen mit f.satz(). Sternchen **fett** nur im Bild. */
-      async sag(
-        gesprochen,
-        text = gesprochen,
-        { tempo: v = 1, nach = 0.25 } = {}
-      ) {
+      async sag(gesprochen, text = gesprochen, { nach = 0.25 } = {}) {
         await f.satz();
-        const s = await stimme(gesprochen, v);
+        const s = await stimme(gesprochen, o.stimme);
         worte.push({ ...s, t: nr / FPS });
         if (text !== null) await f.text(text);
         f.ende = nr + Math.round((s.s + nach) * FPS);

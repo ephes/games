@@ -3,6 +3,7 @@ const seed = 4;
 await webfilm(
   {
     spiel: 'kruemel',
+    stimme: 'erzaehler',
     seed,
     breite: 470,
     hoehe: 687.6,

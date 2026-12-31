@@ -3,6 +3,7 @@ import { webfilm, startbild } from './camera/film.mjs';
 await webfilm(
   {
     spiel: 'garten',
+    stimme: 'erzaehlerin',
     seed: 7,
     musik: 0.55,
     effekte: 0.8,
@@ -105,9 +106,8 @@ await webfilm(
     await f.satz();
     await f.lauf(350);
     await f.sag(
-      'Es wiegt zweihundert ein und zwanzig Kilo!',
-      'Es wiegt **221 Kilo!**',
-      { tempo: 0.85 }
+      'Es wiegt zweihunderteinundzwanzig Kilo!',
+      'Es wiegt **221 Kilo!**'
     );
     await f.satz();
     await startbild(f, () =>

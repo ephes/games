@@ -72,7 +72,7 @@ async function werkstatt(req, o) {
 }
 
 /**
- * o: { spiel, quelle oder fertig (Ordner im Repo), speicher: { Schlüssel: Wert }, bereit (läuft im Spiel), vorbereiten(f), musik(f, sekunden, datei) }
+ * o: { spiel, stimme, quelle oder fertig (Ordner im Repo), speicher: { Schlüssel: Wert }, bereit (läuft im Spiel), vorbereiten(f), musik(f, sekunden, datei) }
  * --probe: 15 Bilder je Sekunde und klein; --bilder 3,8.5: nur diese Standbilder.
  */
 export async function film(o, drehbuch) {
@@ -230,7 +230,7 @@ export async function film(o, drehbuch) {
       /** Sprechen und Text zeigen; kehrt sofort zurück. **fett** nur im Bild. */
       async sag(gesprochen, text = gesprochen, nach = 0.25) {
         await f.satz();
-        const s = await stimme(gesprochen, 1);
+        const s = await stimme(gesprochen, o.stimme);
         worte.push({ ...s, t: nr / FPS });
         if (text !== null) await f.text(text);
         f.ende = nr + Math.round((s.s + nach) * FPS);

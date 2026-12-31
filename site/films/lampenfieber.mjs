@@ -4,6 +4,7 @@ import { film } from './camera.mjs';
 await film(
   {
     spiel: 'lampenfieber',
+    stimme: 'erzaehler',
     quelle: 'platformer_js',
     speicher: {
       lampenfieber: {

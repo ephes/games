@@ -59,6 +59,7 @@ let keys = null,
 await film(
   {
     spiel: 'nexnex',
+    stimme: 'erzaehlerin',
     fertig: 'nexnex/dist',
     speicher: {
       'nexnex-save': {
@@ -313,7 +314,7 @@ await film(
       'Für Tastatur oder Gamepad, direkt im Browser'
     );
     await f.sag(
-      'Neun Level, für Tastatur oder Gämpäd, direkt im Browser.',
+      'Neun Level, für Tastatur oder Gamepad, direkt im Browser.',
       'Neun Level und 24 Sterne. Kostenlos, ohne Anmeldung.'
     );
     await f.satz();

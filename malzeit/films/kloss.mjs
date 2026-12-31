@@ -41,7 +41,7 @@ const zahl = n =>
         Z[(n / 10) | 0],
   gross = s => s[0].toUpperCase() + s.slice(1);
 await webfilm(
-  { spiel: 'kloss', seed: 11, save: { rows: [6, 7, 8] } },
+  { spiel: 'kloss', stimme: 'erzaehler', seed: 11, save: { rows: [6, 7, 8] } },
   async f => {
     await f.spiel.evaluate(
       fs.readFileSync(new URL('./kloss-player.js', import.meta.url), 'utf8')

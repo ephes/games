@@ -58,6 +58,7 @@ for (const r of [6, 7, 8])
 await webfilm(
   {
     spiel: 'popcorn',
+    stimme: 'erzaehlerin',
     seed: 3,
     save: { rows: [6, 7, 8], facts, games: { popcorn: {} } },
     musik: 0.7
