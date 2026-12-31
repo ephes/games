@@ -28,6 +28,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The third star is for never being caught.
 - **Eieruhr**, 100 seconds of typing in which every result hatches a chick, twelve
   animals to collect, and seals for whole tables.
+- **Wal in Sicht!**, a cartoon whale hunt around 1840, from 8 years on. The captain
+  buys a ship, a harpooner and a rowing boat with the first 500 coins. Loading the
+  harpoon brings the task, the right whale brings oil to sell, and Moby Dick always
+  gets away.
+  Up to twenty more ships bring coins by themselves while the game is open. Each
+  can be upgraded nine times, and every right answer speeds them all up.
+  Ten levels, each with its own sea and fleet: the second one costs a million coins,
+  each further one a thousand times as much, and so do prices and income in it.
 - Music with a band: bass, drums and plucked chords in five styles.
 - Shared trainer: missed facts come back after a few tasks, wobbly ones more
   often than known ones.
